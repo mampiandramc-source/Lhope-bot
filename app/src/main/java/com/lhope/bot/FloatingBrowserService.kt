@@ -311,6 +311,9 @@ class FloatingBrowserService : Service() {
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Paramètres du robot")
             .setView(box)
+            .setNeutralButton("Activer le toucher Android") { _, _ ->
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Enregistrer") { _, _ ->
                 defaultUrl = urlInput.text.toString().trim().ifBlank { defaultUrl }
@@ -387,73 +390,58 @@ class FloatingBrowserService : Service() {
                 """.trimIndent()
             }
             3 -> {
-                // The ↗ is rendered as an icon, so detect the Instagram URL anchor itself,
-                // not the glyph text. Prefer the link inside the "Ouvrez le profil..." task card.
+                // Use the two task headings as vertical landmarks, then return the
+                // screen point of the Instagram arrow/link between them for a real Android tap.
+                val upper = JSONObject.quote("Ouvrez le profil et suivez-le")
+                val lower = JSONObject.quote("Confirmez votre abonnement")
                 """
                     (function(){
                       function visible(e){
-                        if(!e)return false;
                         var r=e.getBoundingClientRect(),s=getComputedStyle(e);
-                        return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;
+                        return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)!==0;
                       }
-                      function hasInstagramUrl(e){
-                        var h=(e.getAttribute('href')||e.href||'').trim();
-                        return /(^|\\.)instagram\\.com([/:?#]|$)|instagr\\.am/i.test(h);
-                      }
-                      function taskCard(e){
-                        var n=e;
-                        for(var i=0;i<7&&n;i++,n=n.parentElement){
-                          var t=(n.innerText||n.textContent||'').toLocaleLowerCase();
-                          if(t.indexOf('ouvrez le profil')>=0||t.indexOf('open profile')>=0)return n;
-                        }
-                        return null;
-                      }
-                      var anchors=Array.from(document.querySelectorAll('a[href]')).filter(function(a){return visible(a)&&hasInstagramUrl(a);});
-                      var preferred=anchors.map(function(a){return {el:a,card:taskCard(a)};}).filter(function(x){return !!x.card;});
-                      var chosen=null;
-                      if(preferred.length){
-                        preferred.sort(function(a,b){
-                          var ar=a.el.getBoundingClientRect(),br=b.el.getBoundingClientRect();
-                          return (ar.width*ar.height)-(br.width*br.height);
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
+                      function smallestText(term){
+                        var all=Array.from(document.querySelectorAll('body *')).filter(function(e){
+                          return visible(e)&&norm(e.innerText||e.textContent||'').indexOf(norm(term))>=0;
                         });
-                        chosen=preferred[0].el;
-                      } else if(anchors.length){
-                        anchors.sort(function(a,b){
-                          var ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
-                          return (ar.width*ar.height)-(br.width*br.height)||ar.top-br.top;
+                        all.sort(function(a,b){
+                          return (a.innerText||a.textContent||'').length-(b.innerText||b.textContent||'').length;
                         });
-                        chosen=anchors[0];
+                        return all[0]||null;
                       }
-                      if(chosen){
-                        if(chosen.getAttribute('aria-disabled')==='true')return 'arrow_disabled';
-                        try{chosen.scrollIntoView({block:'center'});}catch(_){}
-                        chosen.click();
-                        return 'arrow_clicked';
-                      }
-                      // Fallback for pages where the arrow is a button wrapping a nested SVG/icon.
-                      var labels=Array.from(document.querySelectorAll('body *')).filter(function(e){
-                        if(!visible(e)||e.children.length!==0)return false;
-                        var t=(e.innerText||e.textContent||'').trim().toLocaleLowerCase();
-                        return t.indexOf('ouvrez le profil')>=0||t.indexOf('open profile')>=0;
+                      var top=smallestText($upper),bottom=smallestText($lower);
+                      if(!top||!bottom)return 'landmarks_not_found';
+                      var tr=top.getBoundingClientRect(),br=bottom.getBoundingClientRect();
+                      var bandTop=tr.bottom,bandBottom=br.top;
+                      if(bandBottom<=bandTop)return 'landmarks_overlap';
+                      var candidates=Array.from(document.querySelectorAll('a[href],button,[role=button],[onclick],[tabindex]')).filter(function(e){
+                        if(!visible(e))return false;
+                        var r=e.getBoundingClientRect(),cy=(r.top+r.bottom)/2;
+                        return cy>=bandTop&&cy<=bandBottom&&r.width>=18&&r.height>=18;
                       });
-                      for(var k=0;k<labels.length;k++){
-                        var card=labels[k];
-                        for(var j=0;j<7&&card;j++,card=card.parentElement){
-                          var buttons=Array.from(card.querySelectorAll('button,[role=button],[onclick],a[href]')).filter(visible);
-                          if(buttons.length){
-                            var iconButton=buttons.find(function(b){
-                              var t=((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')).trim();
-                              return /↗|open|ouvrir|instagram/i.test(t)||hasInstagramUrl(b);
-                            });
-                            if(iconButton){
-                              try{iconButton.scrollIntoView({block:'center'});}catch(_){}
-                              iconButton.click();
-                              return 'arrow_clicked';
-                            }
-                          }
+                      candidates.sort(function(a,b){
+                        function score(e){
+                          var r=e.getBoundingClientRect(),href=(e.getAttribute('href')||'')+' '+(e.href||'');
+                          var s=/instagram\\.com|instagr\\.am/i.test(href)?100:0;
+                          if(e.matches('a[href]'))s+=10;
+                          // Prefer a compact arrow-sized hit target over a full-width row.
+                          if(r.width<260)s+=8;
+                          return s;
                         }
-                      }
-                      return 'instagram_link_not_found';
+                        return score(b)-score(a)||
+                          (a.getBoundingClientRect().width*a.getBoundingClientRect().height)-
+                          (b.getBoundingClientRect().width*b.getBoundingClientRect().height);
+                      });
+                      var target=candidates.find(function(e){
+                        var h=(e.getAttribute('href')||'')+' '+(e.href||'');
+                        return /instagram\\.com|instagr\\.am/i.test(h);
+                      })||candidates[0];
+                      if(!target)return 'tap_target_not_found';
+                      var r=target.getBoundingClientRect();
+                      var x=r.left+r.width/2, y=r.top+r.height/2;
+                      if(!isFinite(x)||!isFinite(y))return 'tap_target_not_found';
+                      return 'tap:'+Math.round(x)+','+Math.round(y);
                     })();
                 """.trimIndent()
             }
@@ -468,22 +456,52 @@ class FloatingBrowserService : Service() {
                     "\"valid\"" -> { step = 3; refreshDashboard() }
                     "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
                 }
-                3 -> when (result) {
-                    "\"arrow_clicked\"" -> { step = 8; refreshDashboard() }
-                    "\"arrow_not_found\"" -> {
-                        running = false
-                        refreshDashboard()
-                        Toast.makeText(this, "Lien Instagram de la flèche ↗ introuvable dans la carte de tâche.", Toast.LENGTH_LONG).show()
-                    }
-                    "\"arrow_not_clickable\"" -> {
-                        running = false
-                        refreshDashboard()
-                        Toast.makeText(this, "La flèche ↗ est visible, mais son bouton cliquable n'a pas été détecté.", Toast.LENGTH_LONG).show()
-                    }
-                    "\"arrow_disabled\"" -> {
-                        running = false
-                        refreshDashboard()
-                        Toast.makeText(this, "Le lien associé à ↗ est désactivé.", Toast.LENGTH_LONG).show()
+                3 -> {
+                    val value = try { org.json.JSONTokener(result).nextValue() as? String ?: "" } catch (_: Exception) { "" }
+                    when {
+                        value.startsWith("tap:") -> {
+                            if (!LhopeAccessibilityService.isEnabled()) {
+                                running = false
+                                refreshDashboard()
+                                Toast.makeText(this, "Active d'abord Lhope Bot dans Paramètres > Accessibilité pour autoriser le vrai toucher.", Toast.LENGTH_LONG).show()
+                            } else {
+                                val coords = value.removePrefix("tap:").split(",")
+                                val x = coords.getOrNull(0)?.toFloatOrNull()
+                                val y = coords.getOrNull(1)?.toFloatOrNull()
+                                val view = browser
+                                if (x == null || y == null || view == null) {
+                                    running = false
+                                    refreshDashboard()
+                                    Toast.makeText(this, "Coordonnées de la flèche invalides.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val location = IntArray(2)
+                                    view.getLocationOnScreen(location)
+                                    val screenX = location[0] + x * view.scale
+                                    val screenY = location[1] + y * view.scale
+                                    LhopeAccessibilityService.tapAt(screenX, screenY) { ok ->
+                                        if (!running) return@tapAt
+                                        if (ok) {
+                                            step = 8
+                                            refreshDashboard()
+                                        } else {
+                                            running = false
+                                            refreshDashboard()
+                                            Toast.makeText(this, "Android n'a pas pu effectuer le toucher sur ↗.", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        value == "landmarks_not_found" -> {
+                            running = false
+                            refreshDashboard()
+                            Toast.makeText(this, "Les deux textes repères de la tâche n'ont pas été trouvés.", Toast.LENGTH_LONG).show()
+                        }
+                        value == "landmarks_overlap" || value == "tap_target_not_found" -> {
+                            running = false
+                            refreshDashboard()
+                            Toast.makeText(this, "La zone entre les deux textes a été repérée, mais le bouton Instagram n'a pas été localisé.", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
                 4 -> if (result == "true") {
