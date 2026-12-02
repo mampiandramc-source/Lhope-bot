@@ -400,7 +400,7 @@ class FloatingBrowserService : Service() {
                           parts.push(e.innerText||'',e.textContent||'',e.innerHTML||'',e.outerHTML||'');
                           Array.from(e.attributes||[]).forEach(function(a){parts.push(a.name+'='+a.value);});
                         }catch(_){}
-                        return /instagram\\s*\\.\\s*com/i.test(parts.join(' '));
+                        return /instagram\s*\.\s*com/i.test(parts.join(' '));
                       }
                       var nodes=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&instagramEvidence(e);});
                       if(!nodes.length)return 'instagram_not_in_dom';
@@ -413,7 +413,7 @@ class FloatingBrowserService : Service() {
                         var raw=[target.getAttribute('href'),target.getAttribute('data-href'),target.getAttribute('data-url'),target.getAttribute('onclick'),attrs].join(' ');
                         var score=0;
                         if(target.matches('a[href]'))score+=10;
-                        if(/instagram\\s*\\.\\s*com/i.test(raw))score+=12;
+                        if(/instagram\s*\.\s*com/i.test(raw))score+=12;
                         if(target.matches('button,[role=button],[onclick]'))score+=3;
                         if(/copy|copier/i.test(raw))score-=8;
                         scored.push({el:target,score:score,top:r.top,left:r.left,area:r.width*r.height});
