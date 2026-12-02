@@ -338,10 +338,11 @@ class FloatingBrowserService : Service() {
                 val term = JSONObject.quote(phrase)
                 """
                     (function(){
-                      var term=$term.toLocaleLowerCase();
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
+                      var term=norm($term);
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
                       function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
-                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
+                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&norm(e.innerText||e.textContent||'').includes(term);});
                       if(!all.length)return false;
                       var candidates=all.map(clickTarget).filter(visible);
                       candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
@@ -354,13 +355,14 @@ class FloatingBrowserService : Service() {
                 val next = JSONObject.quote(phraseNext)
                 """
                     (function(){
-                      var body=(document.body.innerText||document.body.textContent||'').toLocaleLowerCase();
-                      var unavailable=body.includes($fullSeats);
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
+                      var body=norm(document.body.innerText||document.body.textContent||'');
+                      var unavailable=body.includes(norm($fullSeats));
                       if(!unavailable)return 'valid';
-                      var term=$next.toLocaleLowerCase();
+                      var term=norm($next);
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
                       function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
-                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
+                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&norm(e.innerText||e.textContent||'').includes(term);});
                       if(!all.length)return false;
                       var candidates=all.map(clickTarget).filter(visible);
                       candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
@@ -391,7 +393,7 @@ class FloatingBrowserService : Service() {
             when (step) {
                 2 -> when (result) {
                     "\"valid\"" -> { step = 3; refreshDashboard() }
-                    "\"invalid_clicked\"" -> { step = 0; refreshDashboard() }
+                    "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
                 }
                 6 -> if (result == "true") {
                     successes++
