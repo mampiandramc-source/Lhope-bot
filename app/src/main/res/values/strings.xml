@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">Permet à Lhope Bot d'effectuer un toucher à l'écran sur la zone de la flèche Instagram, après activation explicite.</string>
+    <string name="accessibility_service_description">Lhope Bot accessibility service. Allows screen touch gestures after user activation.</string>
 </resources>
