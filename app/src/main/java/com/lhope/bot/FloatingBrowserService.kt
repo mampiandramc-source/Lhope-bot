@@ -284,7 +284,7 @@ class FloatingBrowserService : Service() {
         val instaInput = field("Texte / domaine Instagram", phraseInstagram)
         val targetInput = field("Texte à cliquer sur Instagram", phraseTarget)
         val goalInput = field("Nombre de réussites avant arrêt", goal.toString())
-        android.app.AlertDialog.Builder(this)
+        val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Paramètres du robot")
             .setView(box)
             .setNegativeButton("Annuler", null)
@@ -300,7 +300,13 @@ class FloatingBrowserService : Service() {
                     .putString("target", phraseTarget).putInt("goal", goal).apply()
                 refreshDashboard()
                 Toast.makeText(this, "Paramètres enregistrés", Toast.LENGTH_SHORT).show()
-            }.show()
+            }
+            .create()
+
+        // This dialog is hosted by an overlay Service, not an Activity.
+        // Give its window the overlay type so Android accepts it on API 26+.
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun performStep() {
