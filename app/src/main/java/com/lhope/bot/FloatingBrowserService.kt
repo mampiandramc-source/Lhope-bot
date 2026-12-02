@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -22,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -34,6 +37,28 @@ class FloatingBrowserService : Service() {
     private var params: WindowManager.LayoutParams? = null
     private var browser: WebView? = null
     private var address: EditText? = null
+    private var dashboard: TextView? = null
+    private var playButton: Button? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("lhope_bot_settings", MODE_PRIVATE) }
+    private var defaultUrl = "https://pr.social/tasks"
+    private var phraseLink = "Lien sur instagram"
+    private var phraseStart = "Commencer"
+    private var phraseInstagram = "www.instagram.com"
+    private var phraseTarget = "Zeze"
+    private var goal = 20
+    private var successes = 0
+    private var step = 0
+    private var running = false
+    private var busy = false
+
+    private val automationLoop = object : Runnable {
+        override fun run() {
+            if (!running || busy || browser == null) return
+            performStep()
+            if (running) handler.postDelayed(this, 1200)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,8 +67,19 @@ class FloatingBrowserService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun loadSettings() {
+        defaultUrl = prefs.getString("url", defaultUrl) ?: defaultUrl
+        phraseLink = prefs.getString("link", phraseLink) ?: phraseLink
+        phraseStart = prefs.getString("start", phraseStart) ?: phraseStart
+        phraseInstagram = prefs.getString("instagram", phraseInstagram) ?: phraseInstagram
+        phraseTarget = prefs.getString("target", phraseTarget) ?: phraseTarget
+        goal = prefs.getInt("goal", 20).coerceAtLeast(1)
+        successes = prefs.getInt("successes", 0).coerceAtLeast(0)
+    }
+
     private fun showWindow() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        loadSettings()
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
@@ -69,6 +105,14 @@ class FloatingBrowserService : Service() {
         header.addView(windowControlButton("−") { minimizeWindow() })
         header.addView(windowControlButton("×") { closeWindow() })
         root.addView(header)
+
+        dashboard = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(dp(12), dp(7), dp(8), dp(7))
+            setBackgroundColor(0xFF202936.toInt())
+        }
+        root.addView(dashboard)
 
         val addressRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -96,6 +140,16 @@ class FloatingBrowserService : Service() {
         actions.addView(smallButton("IG links") { extractInstagramLinks() })
         root.addView(actions)
 
+        val botControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(6), dp(5))
+        }
+        playButton = smallButton("▶ Play") { startAutomation() }
+        botControls.addView(playButton)
+        botControls.addView(smallButton("⏸ Pause") { pauseAutomation() })
+        botControls.addView(smallButton("⚙ Réglages") { showSettings() })
+        root.addView(botControls)
+
         browser = WebView(this).apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true
@@ -105,10 +159,13 @@ class FloatingBrowserService : Service() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
-                override fun onPageFinished(view: WebView?, url: String?) { address?.setText(url ?: "") }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    address?.setText(url ?: "")
+                    refreshDashboard()
+                }
             }
             webChromeClient = WebChromeClient()
-            loadUrl("https://www.google.com")
+            loadUrl(defaultUrl)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         root.addView(browser)
@@ -122,19 +179,20 @@ class FloatingBrowserService : Service() {
         root.addView(resizeBar)
         header.setOnTouchListener { _, event -> handleDrag(event); true }
 
-        val layoutParams = WindowManager.LayoutParams(
-            dp(340), dp(480), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val lp = WindowManager.LayoutParams(
+            dp(340), dp(520), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(18); y = dp(90)
+            x = dp(18); y = dp(65)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
-        params = layoutParams
-        fullParams = layoutParams
+        params = lp
+        fullParams = lp
         fullPanel = root
         panel = root
-        windowManager.addView(root, layoutParams)
+        windowManager.addView(root, lp)
+        refreshDashboard()
     }
 
     private var dragStartX = 0
@@ -149,10 +207,7 @@ class FloatingBrowserService : Service() {
     private fun handleDrag(event: MotionEvent): Boolean {
         val p = params ?: return true
         when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                dragStartX = event.rawX.toInt(); dragStartY = event.rawY.toInt()
-                initialX = p.x; initialY = p.y
-            }
+            MotionEvent.ACTION_DOWN -> { dragStartX = event.rawX.toInt(); dragStartY = event.rawY.toInt(); initialX = p.x; initialY = p.y }
             MotionEvent.ACTION_MOVE -> {
                 p.x = initialX + event.rawX.toInt() - dragStartX
                 p.y = initialY + event.rawY.toInt() - dragStartY
@@ -165,10 +220,7 @@ class FloatingBrowserService : Service() {
     private fun handleResize(event: MotionEvent, minWidth: Int, minHeight: Int): Boolean {
         val p = params ?: return true
         when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                startWidth = p.width; startHeight = p.height
-                resizeX = event.rawX; resizeY = event.rawY
-            }
+            MotionEvent.ACTION_DOWN -> { startWidth = p.width; startHeight = p.height; resizeX = event.rawX; resizeY = event.rawY }
             MotionEvent.ACTION_MOVE -> {
                 val maxWidth = resources.displayMetrics.widthPixels
                 val maxHeight = resources.displayMetrics.heightPixels
@@ -190,17 +242,129 @@ class FloatingBrowserService : Service() {
         browser?.loadUrl(value)
     }
 
+    private fun startAutomation() {
+        if (successes >= goal) successes = 0
+        running = true
+        busy = false
+        step = 0
+        refreshDashboard()
+        if (browser?.url != defaultUrl) browser?.loadUrl(defaultUrl)
+        handler.removeCallbacks(automationLoop)
+        handler.postDelayed(automationLoop, 1000)
+    }
+
+    private fun pauseAutomation() {
+        running = false
+        handler.removeCallbacks(automationLoop)
+        refreshDashboard()
+    }
+
+    private fun refreshDashboard() {
+        dashboard?.text = "★  $successes / $goal réussites     •     " +
+            (if (running) "BOT ACTIF" else "EN PAUSE") +
+            "\nÉtape : " + when (step) {
+                0 -> "Lien Instagram"
+                1 -> "Commencer"
+                2 -> "Ouverture du lien Instagram"
+                else -> "Recherche de $phraseTarget"
+            }
+        playButton?.text = if (running) "▶ Reprendre" else "▶ Play"
+    }
+
+    private fun showSettings() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        fun field(label: String, value: String): EditText {
+            val input = EditText(this).apply { setSingleLine(true); hint = label; setText(value); textSize = 14f }
+            box.addView(input)
+            return input
+        }
+        val urlInput = field("Site par défaut", defaultUrl)
+        val linkInput = field("Texte du premier lien", phraseLink)
+        val startInput = field("Texte du bouton commencer", phraseStart)
+        val instaInput = field("Texte / domaine Instagram", phraseInstagram)
+        val targetInput = field("Texte à cliquer sur Instagram", phraseTarget)
+        val goalInput = field("Nombre de réussites avant arrêt", goal.toString())
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Paramètres du robot")
+            .setView(box)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                defaultUrl = urlInput.text.toString().trim().ifBlank { defaultUrl }
+                phraseLink = linkInput.text.toString().trim().ifBlank { phraseLink }
+                phraseStart = startInput.text.toString().trim().ifBlank { phraseStart }
+                phraseInstagram = instaInput.text.toString().trim().ifBlank { phraseInstagram }
+                phraseTarget = targetInput.text.toString().trim().ifBlank { phraseTarget }
+                goal = goalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: goal
+                prefs.edit().putString("url", defaultUrl).putString("link", phraseLink)
+                    .putString("start", phraseStart).putString("instagram", phraseInstagram)
+                    .putString("target", phraseTarget).putInt("goal", goal).apply()
+                refreshDashboard()
+                Toast.makeText(this, "Paramètres enregistrés", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun performStep() {
+        val phrase = when (step) {
+            0 -> phraseLink
+            1 -> phraseStart
+            2 -> phraseInstagram
+            else -> phraseTarget
+        }
+        val quoted = JSONObject.quote(phrase)
+        val js = when (step) {
+            0, 1, 3 -> """
+                (function(){
+                  var term=$quoted.toLocaleLowerCase();
+                  function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
+                  function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
+                  var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
+                  if(!all.length)return false;
+                  var candidates=all.map(clickTarget).filter(visible);
+                  candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
+                  var target=candidates[0]; if(!target)return false; target.click(); return true;
+                })();
+            """.trimIndent()
+            else -> """
+                (function(){
+                  var term=$quoted.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'');
+                  var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){
+                    try{var u=new URL(a.href);return (u.hostname==='instagram.com'||u.hostname.endsWith('.instagram.com'))&&a.href.toLowerCase().includes(term.replace('www.',''));}catch(e){return false;}
+                  });
+                  if(!links.length && term==='instagram.com') links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var h=new URL(a.href).hostname;return h==='instagram.com'||h.endsWith('.instagram.com');}catch(e){return false;}});
+                  if(!links.length)return false; links[0].click(); return true;
+                })();
+            """.trimIndent()
+        }
+        busy = true
+        browser?.evaluateJavascript(js) { result ->
+            busy = false
+            if (!running || result != "true") return@evaluateJavascript
+            if (step < 3) {
+                step++
+                refreshDashboard()
+            } else {
+                successes++
+                prefs.edit().putInt("successes", successes).apply()
+                step = 0
+                refreshDashboard()
+                if (successes >= goal) {
+                    running = false
+                    handler.removeCallbacks(automationLoop)
+                    refreshDashboard()
+                    Toast.makeText(this, "Objectif atteint ! $successes étoiles.", Toast.LENGTH_LONG).show()
+                } else {
+                    browser?.post { browser?.loadUrl(defaultUrl) }
+                }
+            }
+        } ?: run { busy = false }
+    }
+
     private fun extractInstagramLinks() {
         val js = """
             (function() {
               var found = [];
               document.querySelectorAll('a[href]').forEach(function(a) {
-                try {
-                  var u = new URL(a.href);
-                  if (u.hostname === 'instagram.com' || u.hostname.endsWith('.instagram.com')) {
-                    if (!found.includes(u.href)) found.push(u.href);
-                  }
-                } catch (e) {}
+                try { var u = new URL(a.href); if ((u.hostname === 'instagram.com' || u.hostname.endsWith('.instagram.com')) && !found.includes(u.href)) found.push(u.href); } catch (e) {}
               });
               return JSON.stringify(found);
             })();
@@ -214,156 +378,81 @@ class FloatingBrowserService : Service() {
                     return@evaluateJavascript
                 }
                 val items = Array(links.length()) { i -> links.getString(i) }
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Liens Instagram (${items.size})")
+                android.app.AlertDialog.Builder(this).setTitle("Liens Instagram (${items.size})")
                     .setItems(items) { _, which -> browser?.loadUrl(items[which]) }
                     .setNegativeButton("Fermer", null).show()
-            } catch (_: Exception) {
-                Toast.makeText(this, "Impossible de lire les liens de cette page.", Toast.LENGTH_SHORT).show()
-            }
+            } catch (_: Exception) { Toast.makeText(this, "Impossible de lire les liens de cette page.", Toast.LENGTH_SHORT).show() }
         }
     }
 
     private fun windowControlButton(label: String, action: () -> Unit): Button {
-        val density = resources.displayMetrics.density
+        val d = resources.displayMetrics.density
         return Button(this).apply {
-            text = label
-            textSize = 21f
-            minWidth = (48 * density).toInt()
-            minimumWidth = (48 * density).toInt()
-            minHeight = (44 * density).toInt()
-            minimumHeight = (44 * density).toInt()
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                (48 * density).toInt(),
-                (44 * density).toInt()
-            ).apply {
-                marginStart = (3 * density).toInt()
-                marginEnd = (3 * density).toInt()
-            }
+            text = label; textSize = 21f; minWidth = (48*d).toInt(); minimumWidth = (48*d).toInt()
+            minHeight = (44*d).toInt(); minimumHeight = (44*d).toInt(); setPadding(0,0,0,0)
+            layoutParams = LinearLayout.LayoutParams((48*d).toInt(),(44*d).toInt()).apply { marginStart=(3*d).toInt(); marginEnd=(3*d).toInt() }
             setOnClickListener { action() }
         }
     }
 
     private fun smallButton(label: String, action: () -> Unit) = Button(this).apply {
-        val density = resources.displayMetrics.density
-        text = label
-        textSize = 12f
-        minWidth = (48 * density).toInt()
-        minimumWidth = (48 * density).toInt()
-        minHeight = (48 * density).toInt()
-        minimumHeight = (48 * density).toInt()
-        setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            (48 * density).toInt()
-        ).apply {
-            marginStart = (2 * density).toInt()
-            marginEnd = (2 * density).toInt()
-        }
+        val d = resources.displayMetrics.density
+        text = label; textSize = 12f; minWidth = (48*d).toInt(); minimumWidth = (48*d).toInt()
+        minHeight = (48*d).toInt(); minimumHeight = (48*d).toInt(); setPadding((8*d).toInt(),0,(8*d).toInt(),0)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,(48*d).toInt()).apply { marginStart=(2*d).toInt(); marginEnd=(2*d).toInt() }
         setOnClickListener { action() }
     }
 
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color); cornerRadius = radius.toFloat()
-    }
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = radius.toFloat() }
 
     private fun minimizeWindow() {
         val full = fullPanel ?: return
         val original = fullParams ?: return
         try { windowManager.removeView(full) } catch (_: Exception) {}
-        val density = resources.displayMetrics.density
-        val size = (58 * density).toInt()
+        val d = resources.displayMetrics.density
+        val size = (58*d).toInt()
         val mini = TextView(this).apply {
-            text = "L"
-            textSize = 23f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(0xFF26364A.toInt())
-                setStroke((2 * density).toInt(), 0xFFDA3348.toInt())
-                cornerRadius = size / 2f
-            }
-            elevation = 12 * density
-            contentDescription = "Réouvrir Lhope Bot"
+            text="L"; textSize=23f; setTypeface(null,Typeface.BOLD); setTextColor(Color.WHITE); gravity=Gravity.CENTER
+            background=GradientDrawable().apply { setColor(0xFF26364A.toInt()); setStroke((2*d).toInt(),0xFFDA3348.toInt()); cornerRadius=size/2f }
+            elevation=12*d; contentDescription="Réouvrir Lhope Bot"
         }
-        val miniParams = WindowManager.LayoutParams(
-            size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = original.x
-            y = original.y
+        val mp=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT).apply {
+            gravity=Gravity.TOP or Gravity.START; x=original.x; y=original.y
         }
-        var downX = 0f
-        var downY = 0f
-        var originX = 0
-        var originY = 0
-        var moved = false
-        mini.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY
-                    originX = miniParams.x; originY = miniParams.y
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - downX).toInt()
-                    val dy = (event.rawY - downY).toInt()
-                    if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    miniParams.x = originX + dx
-                    miniParams.y = originY + dy
-                    try { windowManager.updateViewLayout(mini, miniParams) } catch (_: Exception) {}
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) restoreWindow()
-                    true
-                }
-                else -> true
-            }
-        }
-        bubble = mini
-        panel = mini
-        params = miniParams
-        windowManager.addView(mini, miniParams)
+        var downX=0f; var downY=0f; var originX=0; var originY=0; var moved=false
+        mini.setOnTouchListener { _,e -> when(e.action){
+            MotionEvent.ACTION_DOWN->{downX=e.rawX;downY=e.rawY;originX=mp.x;originY=mp.y;moved=false;true}
+            MotionEvent.ACTION_MOVE->{val dx=(e.rawX-downX).toInt();val dy=(e.rawY-downY).toInt();if(kotlin.math.abs(dx)>8||kotlin.math.abs(dy)>8)moved=true;mp.x=originX+dx;mp.y=originY+dy;try{windowManager.updateViewLayout(mini,mp)}catch(_:Exception){};true}
+            MotionEvent.ACTION_UP->{if(!moved)restoreWindow();true}
+            else->true
+        }}
+        bubble=mini;panel=mini;params=mp;windowManager.addView(mini,mp)
     }
 
     private fun restoreWindow() {
-        val mini = bubble ?: return
-        try { windowManager.removeView(mini) } catch (_: Exception) {}
-        bubble = null
-        val full = fullPanel ?: return
-        val p = fullParams ?: return
-        val screenW = resources.displayMetrics.widthPixels
-        val screenH = resources.displayMetrics.heightPixels
-        p.x = p.x.coerceIn(0, max(0, screenW - p.width))
-        p.y = p.y.coerceIn(0, max(0, screenH - p.height))
-        panel = full
-        params = p
-        windowManager.addView(full, p)
+        val mini=bubble?:return
+        try{windowManager.removeView(mini)}catch(_:Exception){}
+        bubble=null
+        val full=fullPanel?:return
+        val p=fullParams?:return
+        val sw=resources.displayMetrics.widthPixels;val sh=resources.displayMetrics.heightPixels
+        p.x=p.x.coerceIn(0,max(0,sw-p.width));p.y=p.y.coerceIn(0,max(0,sh-p.height))
+        panel=full;params=p;windowManager.addView(full,p)
     }
 
     private fun closeWindow() {
-        try { panel?.let { windowManager.removeView(it) } } catch (_: Exception) {}
-        if (fullPanel !== panel) {
-            try { fullPanel?.let { windowManager.removeView(it) } } catch (_: Exception) {}
-        }
-        panel = null
-        fullPanel = null
-        bubble = null
-        browser?.destroy(); browser = null
-        stopSelf()
+        running=false;handler.removeCallbacks(automationLoop)
+        try{panel?.let{windowManager.removeView(it)}}catch(_:Exception){}
+        if(fullPanel!==panel)try{fullPanel?.let{windowManager.removeView(it)}}catch(_:Exception){}
+        panel=null;fullPanel=null;bubble=null;browser?.destroy();browser=null;stopSelf()
     }
 
     override fun onDestroy() {
-        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-        if (fullPanel !== panel) fullPanel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-        panel = null; fullPanel = null; bubble = null
-        browser?.destroy(); browser = null
+        running=false;handler.removeCallbacks(automationLoop)
+        panel?.let{try{windowManager.removeView(it)}catch(_:Exception){}}
+        if(fullPanel!==panel)fullPanel?.let{try{windowManager.removeView(it)}catch(_:Exception){}}
+        panel=null;fullPanel=null;bubble=null;browser?.destroy();browser=null
         super.onDestroy()
     }
 }
