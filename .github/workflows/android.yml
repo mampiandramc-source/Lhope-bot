@@ -1,5 +1,5 @@
 # Build trigger for the latest Lhope Bot automation dashboard.
-name: Android build
+name: Android build - task loop
 
 on:
   push:
