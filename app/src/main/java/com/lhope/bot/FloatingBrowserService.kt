@@ -373,7 +373,7 @@ class FloatingBrowserService : Service() {
                 val term = JSONObject.quote(phraseInstagram)
                 """
                     (function(){
-                      var term=$term.toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'');
+                      var term=$term.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'');
                       var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){
                         try{var u=new URL(a.href);return (u.hostname==='instagram.com'||u.hostname.endsWith('.instagram.com'))&&a.href.toLowerCase().includes(term.replace('www.',''));}catch(e){return false;}
                       });
