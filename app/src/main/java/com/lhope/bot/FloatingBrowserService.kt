@@ -439,11 +439,16 @@ class FloatingBrowserService : Service() {
                     "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
                 }
                 3 -> when (result) {
-                    "\"clicked\"" -> { step = 4; refreshDashboard() }
-                    "\"not_found\"" -> {
+                    "\"clicked_dom_element\"" -> { step = 4; refreshDashboard() }
+                    "\"instagram_not_in_dom\"" -> {
                         running = false
                         refreshDashboard()
-                        Toast.makeText(this, "Lien Instagram introuvable sur cette page. Vérifie le lien ou le texte configuré.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Aucune référence Instagram trouvée dans le DOM. Il faudra inspecter le bouton Copier ou son composant.", Toast.LENGTH_LONG).show()
+                    }
+                    "\"instagram_element_not_clickable\"" -> {
+                        running = false
+                        refreshDashboard()
+                        Toast.makeText(this, "Instagram est présent dans le DOM, mais aucun élément cliquable parent n'a été trouvé.", Toast.LENGTH_LONG).show()
                     }
                 }
                 4 -> if (result == "true") {
