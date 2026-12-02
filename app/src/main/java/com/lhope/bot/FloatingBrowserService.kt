@@ -246,8 +246,22 @@ class FloatingBrowserService : Service() {
     }
 
     private fun smallButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; textSize = 11f; minWidth = 0; minimumWidth = 0
-        setPadding(5, 0, 5, 0); setOnClickListener { action() }
+        val density = resources.displayMetrics.density
+        text = label
+        textSize = 12f
+        minWidth = (48 * density).toInt()
+        minimumWidth = (48 * density).toInt()
+        minHeight = (48 * density).toInt()
+        minimumHeight = (48 * density).toInt()
+        setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            (48 * density).toInt()
+        ).apply {
+            marginStart = (2 * density).toInt()
+            marginEnd = (2 * density).toInt()
+        }
+        setOnClickListener { action() }
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
