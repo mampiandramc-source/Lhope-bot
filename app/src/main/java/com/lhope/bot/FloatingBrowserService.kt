@@ -382,34 +382,47 @@ class FloatingBrowserService : Service() {
                 """.trimIndent()
             }
             3 -> {
-                val term = JSONObject.quote(phraseInstagram)
+                // The Instagram URL changes every task. Use the stable text below it
+                // as an anchor, then click the nearest clickable element above it.
+                // Deliberately do not inspect or validate the destination URL.
                 """
                     (function(){
-                      function norm(s){return (s||'').toString().toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'').replace(/[\\s\\u00a0]+/g,'').trim();}
-                      var wanted=norm($term);
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                      function instagramUrl(raw){
-                        try {
-                          var u=new URL(raw,document.baseURI);
-                          return (u.hostname==='instagram.com'||u.hostname==='www.instagram.com'||u.hostname.endsWith('.instagram.com')) ? u.href : '';
-                        } catch(e) { return ''; }
+                      function clickable(e){
+                        var n=e;
+                        for(var i=0;i<8&&n;i++,n=n.parentElement){
+                          if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;
+                        }
+                        return null;
                       }
-                      var anchors=Array.from(document.querySelectorAll('a[href]')).filter(visible).map(function(a){
-                        var href=a.getAttribute('href')||a.href||'';
-                        var direct=instagramUrl(href);
-                        var label=[a.innerText,a.textContent,a.getAttribute('aria-label'),a.getAttribute('title')].join(' ');
-                        var textMatch=/(?:https?:\\/\\/)?(?:www\\.)?instagram\\.com\\/[^\\s"'<>]+/i.exec(label);
-                        var score=direct?10:0;
-                        if(textMatch)score+=8;
-                        if(wanted && norm(label).indexOf(wanted)!==-1)score+=4;
-                        return {el:a,score:score,top:a.getBoundingClientRect().top,left:a.getBoundingClientRect().left};
-                      }).filter(function(x){return x.score>0;});
-                      anchors.sort(function(a,b){return b.score-a.score||a.top-b.top||a.left-b.left;});
-                      if(!anchors.length)return 'not_found';
-                      var target=anchors[0].el;
-                      target.scrollIntoView({block:'center',behavior:'instant'});
+                      var reference='confirmez votre';
+                      var matches=Array.from(document.querySelectorAll('body *')).filter(function(e){
+                        return visible(e)&&e.children.length===0&&norm(e.innerText||e.textContent||'').includes(reference);
+                      });
+                      if(!matches.length)return 'reference_not_found';
+                      matches.sort(function(a,b){
+                        var ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
+                        return (ar.width*ar.height)-(br.width*br.height);
+                      });
+                      var ref=matches[0],r=ref.getBoundingClientRect();
+                      if(r.top<0||r.top>window.innerHeight)return 'reference_outside_view';
+                      var xs=[r.left+r.width/2,r.left+Math.min(12,r.width/3),r.right-Math.min(12,r.width/3)];
+                      var target=null;
+                      // Scan upward from the reference; the first clickable hit is the nearest one.
+                      for(var y=Math.floor(r.top)-1;y>=Math.max(0,Math.floor(r.top)-100)&&!target;y--){
+                        for(var xi=0;xi<xs.length;xi++){
+                          var hit=document.elementFromPoint(xs[xi],y);
+                          var candidate=hit&&clickable(hit);
+                          if(candidate&&visible(candidate)){
+                            var cr=candidate.getBoundingClientRect();
+                            if(cr.bottom<=r.top+2){target=candidate;break;}
+                          }
+                        }
+                      }
+                      if(!target)return 'click_target_not_found';
                       target.click();
-                      return 'clicked';
+                      return 'clicked_by_reference';
                     })();
                 """.trimIndent()
             }
