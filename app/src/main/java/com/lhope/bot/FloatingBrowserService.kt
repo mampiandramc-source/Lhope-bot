@@ -52,6 +52,7 @@ class FloatingBrowserService : Service() {
     private var goal = 20
     private var successes = 0
     private var step = 0
+    private var taskPageUrl: String? = null
     private var running = false
     private var busy = false
 
@@ -169,7 +170,7 @@ class FloatingBrowserService : Service() {
                     address?.setText(url ?: "")
                     // Step 7 means the bot has requested browser Back after Zeze.
                     // Wait until the original task page has finished loading before verifying.
-                    if (running && step == 7) {
+                    if (running && step == 7 && !url.isNullOrBlank() && url == taskPageUrl) {
                         step = 5
                         refreshDashboard()
                     }
@@ -333,6 +334,8 @@ class FloatingBrowserService : Service() {
     }
 
     private fun performStep() {
+        // Save the task-page URL before opening Instagram so Back returns to this exact page.
+        if (step == 3 && taskPageUrl.isNullOrBlank()) taskPageUrl = browser?.url
         val js = when (step) {
             0, 1, 4, 5, 6 -> {
                 val phrase = when (step) {
@@ -420,6 +423,7 @@ class FloatingBrowserService : Service() {
                     successes++
                     prefs.edit().putInt("successes", successes).apply()
                     step = 0
+                    taskPageUrl = null
                     refreshDashboard()
                     if (successes >= goal) {
                         running = false
