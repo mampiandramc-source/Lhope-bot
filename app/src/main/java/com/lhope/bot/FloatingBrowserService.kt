@@ -385,12 +385,26 @@ class FloatingBrowserService : Service() {
                 val term = JSONObject.quote(phraseInstagram)
                 """
                     (function(){
-                      var term=$term.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'');
-                      var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){
-                        try{var u=new URL(a.href);return (u.hostname==='instagram.com'||u.hostname.endsWith('.instagram.com'))&&a.href.toLowerCase().includes(term.replace('www.',''));}catch(e){return false;}
-                      });
-                      if(!links.length && (term==='instagram.com'||term==='www.instagram.com')) links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var h=new URL(a.href).hostname;return h==='instagram.com'||h.endsWith('.instagram.com');}catch(e){return false;}});
-                      if(!links.length)return false; links[0].click(); return true;
+                      function norm(s){return (s||'').toString().toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'').replace(/[\\s\\u00a0]+/g,'').trim();}
+                      var wanted=norm($term);
+                      function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
+                      function isInstagram(s){s=norm(s);return s.indexOf('instagram.com')!==-1||s.indexOf('instagram')!==-1;}
+                      var nodes=Array.from(document.querySelectorAll('a[href],button,[role=link],[role=button],[onclick]')).filter(visible);
+                      var matches=nodes.map(function(e){
+                        var href=e.getAttribute('href')||e.href||'';
+                        var label=[e.innerText,e.textContent,e.getAttribute('aria-label'),e.getAttribute('title'),href].join(' ');
+                        var score=0;
+                        if(isInstagram(href))score+=5;
+                        if(isInstagram(label))score+=4;
+                        if(wanted && norm(label).indexOf(wanted)!==-1)score+=3;
+                        return {el:e,score:score,top:e.getBoundingClientRect().top,left:e.getBoundingClientRect().left};
+                      }).filter(function(x){return x.score>0;});
+                      matches.sort(function(a,b){return b.score-a.score||a.top-b.top||a.left-b.left;});
+                      if(!matches.length)return 'not_found';
+                      var target=matches[0].el;
+                      target.scrollIntoView({block:'center',behavior:'instant'});
+                      target.click();
+                      return 'clicked';
                     })();
                 """.trimIndent()
             }
@@ -404,6 +418,14 @@ class FloatingBrowserService : Service() {
                 2 -> when (result) {
                     "\"valid\"" -> { step = 3; refreshDashboard() }
                     "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
+                }
+                3 -> when (result) {
+                    "\"clicked\"" -> { step = 4; refreshDashboard() }
+                    "\"not_found\"" -> {
+                        running = false
+                        refreshDashboard()
+                        Toast.makeText(this, "Lien Instagram introuvable sur cette page. Vérifie le lien ou le texte configuré.", Toast.LENGTH_LONG).show()
+                    }
                 }
                 4 -> if (result == "true") {
                     // Use the WebView navigation history, exactly like pressing the Back button.
