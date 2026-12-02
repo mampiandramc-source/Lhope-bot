@@ -292,7 +292,7 @@ class FloatingBrowserService : Service() {
         val instaInput = field("Texte / domaine Instagram", phraseInstagram)
         val targetInput = field("Texte à cliquer sur Instagram", phraseTarget)
         val fullSeatsInput = field("Message si toutes les places sont prises", phraseFullSeats)
-        val verifiedInput = field("Texte après Zeze", phraseVerified)
+        val verifiedInput = field("Texte à cliquer : vérifié ma tâche", phraseVerified)
         val nextInput = field("Bouton tâche suivante", phraseNext)
         val goalInput = field("Nombre de réussites avant arrêt", goal.toString())
         val dialog = android.app.AlertDialog.Builder(this)
