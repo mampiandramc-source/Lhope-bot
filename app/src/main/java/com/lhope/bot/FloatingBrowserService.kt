@@ -170,6 +170,10 @@ class FloatingBrowserService : Service() {
                     address?.setText(url ?: "")
                     // Step 7 means the bot has requested browser Back after Zeze.
                     // Wait until the original task page has finished loading before verifying.
+                    if (running && step == 8 && !url.isNullOrBlank() && url.contains("instagram.com", ignoreCase = true)) {
+                        step = 4
+                        refreshDashboard()
+                    }
                     if (running && step == 7 && !url.isNullOrBlank() && url == taskPageUrl) {
                         step = 5
                         refreshDashboard()
@@ -278,8 +282,9 @@ class FloatingBrowserService : Service() {
                 0 -> "Lien Instagram"
                 1 -> "Commencer"
                 2 -> "Vérification des places disponibles"
-                3 -> "Ouverture du lien Instagram"
+                3 -> "Clic sur ↗ (lien Instagram)"
                 4 -> "Recherche de $phraseTarget"
+                8 -> "Attente de l'ouverture Instagram"
                 5 -> "Vérifié ma tâche"
                 6 -> "Tâche suivante"
                 else -> "Retour vers le site des tâches"
@@ -382,48 +387,38 @@ class FloatingBrowserService : Service() {
                 """.trimIndent()
             }
             3 -> {
-                // Inspect the full DOM, not just visible anchor text. The URL may be
-                // truncated on screen or stored on a custom clickable component.
+                // Click the visible ↗ control, then wait for Instagram navigation.
                 """
                     (function(){
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                      function clickTarget(e){
-                        var n=e;
-                        for(var i=0;i<10&&n;i++,n=n.parentElement){
-                          if(n.matches&&n.matches('a[href],button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;
-                        }
-                        return e;
-                      }
-                      function instagramEvidence(e){
-                        var parts=[];
-                        try{
-                          parts.push(e.innerText||'',e.textContent||'',e.innerHTML||'',e.outerHTML||'');
-                          Array.from(e.attributes||[]).forEach(function(a){parts.push(a.name+'='+a.value);});
-                        }catch(_){}
-                        return /instagram\s*\.\s*com/i.test(parts.join(' '));
-                      }
-                      var nodes=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&instagramEvidence(e);});
-                      if(!nodes.length)return 'instagram_not_in_dom';
-                      var scored=[];
-                      nodes.forEach(function(node){
-                        var target=clickTarget(node);
-                        if(!target||!visible(target))return;
-                        var r=target.getBoundingClientRect();
-                        var attrs=Array.from(target.attributes||[]).map(function(a){return a.name+'='+a.value;}).join(' ');
-                        var raw=[target.getAttribute('href'),target.getAttribute('data-href'),target.getAttribute('data-url'),target.getAttribute('onclick'),attrs].join(' ');
-                        var score=0;
-                        if(target.matches('a[href]'))score+=10;
-                        if(/instagram\s*\.\s*com/i.test(raw))score+=12;
-                        if(target.matches('button,[role=button],[onclick]'))score+=3;
-                        if(/copy|copier/i.test(raw))score-=8;
-                        scored.push({el:target,score:score,top:r.top,left:r.left,area:r.width*r.height});
+                      function compact(s){return (s||'').replace(/\\s+/g,'').trim();}
+                      var arrows=Array.from(document.querySelectorAll('body *')).filter(function(e){
+                        if(!visible(e)||e.children.length!==0)return false;
+                        var t=compact(e.innerText||e.textContent||'');
+                        var a=compact((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||''));
+                        return t==='↗'||t==='↗️'||a.indexOf('↗')>=0;
                       });
-                      if(!scored.length)return 'instagram_element_not_clickable';
-                      scored.sort(function(a,b){return b.score-a.score||a.area-b.area||a.top-b.top||a.left-b.left;});
-                      var target=scored[0].el;
-                      try{target.scrollIntoView({block:'center',behavior:'instant'});}catch(_){}
+                      if(!arrows.length)return 'arrow_not_found';
+                      var candidates=[];
+                      arrows.forEach(function(e){
+                        var n=e;
+                        for(var i=0;i<9&&n;i++,n=n.parentElement){
+                          if(n.matches&&n.matches('a[href],button,[role=button],[onclick],[tabindex]')){
+                            var r=n.getBoundingClientRect();
+                            var raw=[n.getAttribute('href'),n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('onclick'),n.outerHTML].join(' ');
+                            var score=(/instagram|instagr\\.am/i.test(raw)?10:0)+(n.matches('a[href]')?5:0);
+                            candidates.push({el:n,score:score,area:r.width*r.height,top:r.top,left:r.left});
+                            break;
+                          }
+                        }
+                      });
+                      if(!candidates.length)return 'arrow_not_clickable';
+                      candidates.sort(function(a,b){return b.score-a.score||a.area-b.area||a.top-b.top||a.left-b.left;});
+                      var target=candidates[0].el;
+                      if(target.disabled||target.getAttribute('aria-disabled')==='true')return 'arrow_disabled';
+                      try{target.scrollIntoView({block:'center'});}catch(_){}
                       target.click();
-                      return 'clicked_dom_element';
+                      return 'arrow_clicked';
                     })();
                 """.trimIndent()
             }
@@ -439,16 +434,21 @@ class FloatingBrowserService : Service() {
                     "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
                 }
                 3 -> when (result) {
-                    "\"clicked_dom_element\"" -> { step = 4; refreshDashboard() }
-                    "\"instagram_not_in_dom\"" -> {
+                    "\"arrow_clicked\"" -> { step = 8; refreshDashboard() }
+                    "\"arrow_not_found\"" -> {
                         running = false
                         refreshDashboard()
-                        Toast.makeText(this, "Aucune référence Instagram trouvée dans le DOM. Il faudra inspecter le bouton Copier ou son composant.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Symbole ↗ introuvable sur cette tâche. Vérifie que la flèche est visible.", Toast.LENGTH_LONG).show()
                     }
-                    "\"instagram_element_not_clickable\"" -> {
+                    "\"arrow_not_clickable\"" -> {
                         running = false
                         refreshDashboard()
-                        Toast.makeText(this, "Instagram est présent dans le DOM, mais aucun élément cliquable parent n'a été trouvé.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "La flèche ↗ est visible, mais son bouton cliquable n'a pas été détecté.", Toast.LENGTH_LONG).show()
+                    }
+                    "\"arrow_disabled\"" -> {
+                        running = false
+                        refreshDashboard()
+                        Toast.makeText(this, "Le lien associé à ↗ est désactivé.", Toast.LENGTH_LONG).show()
                     }
                 }
                 4 -> if (result == "true") {
