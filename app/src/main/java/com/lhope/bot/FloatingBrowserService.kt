@@ -27,7 +27,10 @@ import kotlin.math.min
 
 class FloatingBrowserService : Service() {
     private lateinit var windowManager: WindowManager
-    private var panel: LinearLayout? = null
+    private var panel: View? = null
+    private var fullPanel: LinearLayout? = null
+    private var bubble: TextView? = null
+    private var fullParams: WindowManager.LayoutParams? = null
     private var params: WindowManager.LayoutParams? = null
     private var browser: WebView? = null
     private var address: EditText? = null
@@ -63,7 +66,7 @@ class FloatingBrowserService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(title)
-        header.addView(smallButton("—") { closeWindow() })
+        header.addView(smallButton("—") { minimizeWindow() })
         header.addView(smallButton("✕") { closeWindow() })
         root.addView(header)
 
@@ -121,13 +124,15 @@ class FloatingBrowserService : Service() {
 
         val layoutParams = WindowManager.LayoutParams(
             dp(340), dp(480), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            0, PixelFormat.TRANSLUCENT
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dp(18); y = dp(90)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         params = layoutParams
+        fullParams = layoutParams
+        fullPanel = root
         panel = root
         windowManager.addView(root, layoutParams)
     }
@@ -228,15 +233,102 @@ class FloatingBrowserService : Service() {
         setColor(color); cornerRadius = radius.toFloat()
     }
 
+    private fun minimizeWindow() {
+        val full = fullPanel ?: return
+        val original = fullParams ?: return
+        try { windowManager.removeView(full) } catch (_: Exception) {}
+        val density = resources.displayMetrics.density
+        val size = (58 * density).toInt()
+        val mini = TextView(this).apply {
+            text = "L"
+            textSize = 23f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(0xFF26364A.toInt())
+                setStroke((2 * density).toInt(), 0xFFDA3348.toInt())
+                cornerRadius = size / 2f
+            }
+            elevation = 12 * density
+            contentDescription = "Réouvrir Lhope Bot"
+        }
+        val miniParams = WindowManager.LayoutParams(
+            size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = original.x
+            y = original.y
+        }
+        var downX = 0f
+        var downY = 0f
+        var originX = 0
+        var originY = 0
+        var moved = false
+        mini.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    originX = miniParams.x; originY = miniParams.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downX).toInt()
+                    val dy = (event.rawY - downY).toInt()
+                    if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
+                    miniParams.x = originX + dx
+                    miniParams.y = originY + dy
+                    try { windowManager.updateViewLayout(mini, miniParams) } catch (_: Exception) {}
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) restoreWindow()
+                    true
+                }
+                else -> true
+            }
+        }
+        bubble = mini
+        panel = mini
+        params = miniParams
+        windowManager.addView(mini, miniParams)
+    }
+
+    private fun restoreWindow() {
+        val mini = bubble ?: return
+        try { windowManager.removeView(mini) } catch (_: Exception) {}
+        bubble = null
+        val full = fullPanel ?: return
+        val p = fullParams ?: return
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        p.x = p.x.coerceIn(0, max(0, screenW - p.width))
+        p.y = p.y.coerceIn(0, max(0, screenH - p.height))
+        panel = full
+        params = p
+        windowManager.addView(full, p)
+    }
+
     private fun closeWindow() {
-        panel?.let { windowManager.removeView(it) }
-        panel = null; browser?.destroy(); browser = null
+        try { panel?.let { windowManager.removeView(it) } } catch (_: Exception) {}
+        if (fullPanel !== panel) {
+            try { fullPanel?.let { windowManager.removeView(it) } } catch (_: Exception) {}
+        }
+        panel = null
+        fullPanel = null
+        bubble = null
+        browser?.destroy(); browser = null
         stopSelf()
     }
 
     override fun onDestroy() {
         panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-        panel = null; browser?.destroy(); browser = null
+        if (fullPanel !== panel) fullPanel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        panel = null; fullPanel = null; bubble = null
+        browser?.destroy(); browser = null
         super.onDestroy()
     }
 }
