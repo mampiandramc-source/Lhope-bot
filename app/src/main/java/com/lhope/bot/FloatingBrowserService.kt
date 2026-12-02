@@ -167,6 +167,12 @@ class FloatingBrowserService : Service() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
                 override fun onPageFinished(view: WebView?, url: String?) {
                     address?.setText(url ?: "")
+                    // Step 7 means the bot has requested browser Back after Zeze.
+                    // Wait until the original task page has finished loading before verifying.
+                    if (running && step == 7) {
+                        step = 5
+                        refreshDashboard()
+                    }
                     refreshDashboard()
                 }
             }
@@ -274,7 +280,8 @@ class FloatingBrowserService : Service() {
                 3 -> "Ouverture du lien Instagram"
                 4 -> "Recherche de $phraseTarget"
                 5 -> "Vérifié ma tâche"
-                else -> "Tâche suivante"
+                6 -> "Tâche suivante"
+                else -> "Retour vers le site des tâches"
             }
         playButton?.text = if (running) "▶ Reprendre" else "▶ Play"
     }
@@ -394,6 +401,20 @@ class FloatingBrowserService : Service() {
                 2 -> when (result) {
                     "\"valid\"" -> { step = 3; refreshDashboard() }
                     "\"invalid_clicked\"" -> { step = 1; refreshDashboard() }
+                }
+                4 -> if (result == "true") {
+                    // Use the WebView navigation history, exactly like pressing the Back button.
+                    step = 7
+                    refreshDashboard()
+                    if (browser?.canGoBack() == true) {
+                        browser?.goBack()
+                    } else {
+                        // No previous page in history: don't fake a reload; pause and report it.
+                        running = false
+                        step = 4
+                        refreshDashboard()
+                        Toast.makeText(this, "Impossible de revenir : historique de navigation vide.", Toast.LENGTH_LONG).show()
+                    }
                 }
                 6 -> if (result == "true") {
                     successes++
