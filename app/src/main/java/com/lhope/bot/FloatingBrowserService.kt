@@ -338,7 +338,7 @@ class FloatingBrowserService : Service() {
                 val term = JSONObject.quote(phrase)
                 """
                     (function(){
-                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();}
                       var term=norm($term);
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
                       function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
@@ -355,7 +355,7 @@ class FloatingBrowserService : Service() {
                 val next = JSONObject.quote(phraseNext)
                 """
                     (function(){
-                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
+                      function norm(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();}
                       var body=norm(document.body.innerText||document.body.textContent||'');
                       var unavailable=body.includes(norm($fullSeats));
                       if(!unavailable)return 'valid';
