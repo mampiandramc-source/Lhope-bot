@@ -46,6 +46,9 @@ class FloatingBrowserService : Service() {
     private var phraseStart = "Commencer"
     private var phraseInstagram = "www.instagram.com"
     private var phraseTarget = "Zeze"
+    private var phraseFullSeats = "toutes les places sont prise"
+    private var phraseVerified = "vérifié ma tâche"
+    private var phraseNext = "tâche suivante"
     private var goal = 20
     private var successes = 0
     private var step = 0
@@ -73,6 +76,9 @@ class FloatingBrowserService : Service() {
         phraseStart = prefs.getString("start", phraseStart) ?: phraseStart
         phraseInstagram = prefs.getString("instagram", phraseInstagram) ?: phraseInstagram
         phraseTarget = prefs.getString("target", phraseTarget) ?: phraseTarget
+        phraseFullSeats = prefs.getString("full_seats", phraseFullSeats) ?: phraseFullSeats
+        phraseVerified = prefs.getString("verified", phraseVerified) ?: phraseVerified
+        phraseNext = prefs.getString("next_task", phraseNext) ?: phraseNext
         goal = prefs.getInt("goal", 20).coerceAtLeast(1)
         successes = prefs.getInt("successes", 0).coerceAtLeast(0)
     }
@@ -243,12 +249,11 @@ class FloatingBrowserService : Service() {
     }
 
     private fun startAutomation() {
-        if (successes >= goal) successes = 0
         running = true
         busy = false
         step = 0
         refreshDashboard()
-        if (browser?.url != defaultUrl) browser?.loadUrl(defaultUrl)
+        if (browser?.url.isNullOrBlank()) browser?.loadUrl(defaultUrl)
         handler.removeCallbacks(automationLoop)
         handler.postDelayed(automationLoop, 1000)
     }
@@ -265,8 +270,11 @@ class FloatingBrowserService : Service() {
             "\nÉtape : " + when (step) {
                 0 -> "Lien Instagram"
                 1 -> "Commencer"
-                2 -> "Ouverture du lien Instagram"
-                else -> "Recherche de $phraseTarget"
+                2 -> "Vérification des places disponibles"
+                3 -> "Ouverture du lien Instagram"
+                4 -> "Recherche de $phraseTarget"
+                5 -> "Vérifié ma tâche"
+                else -> "Tâche suivante"
             }
         playButton?.text = if (running) "▶ Reprendre" else "▶ Play"
     }
@@ -283,6 +291,9 @@ class FloatingBrowserService : Service() {
         val startInput = field("Texte du bouton commencer", phraseStart)
         val instaInput = field("Texte / domaine Instagram", phraseInstagram)
         val targetInput = field("Texte à cliquer sur Instagram", phraseTarget)
+        val fullSeatsInput = field("Message si toutes les places sont prises", phraseFullSeats)
+        val verifiedInput = field("Texte après Zeze", phraseVerified)
+        val nextInput = field("Bouton tâche suivante", phraseNext)
         val goalInput = field("Nombre de réussites avant arrêt", goal.toString())
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Paramètres du robot")
@@ -294,10 +305,15 @@ class FloatingBrowserService : Service() {
                 phraseStart = startInput.text.toString().trim().ifBlank { phraseStart }
                 phraseInstagram = instaInput.text.toString().trim().ifBlank { phraseInstagram }
                 phraseTarget = targetInput.text.toString().trim().ifBlank { phraseTarget }
+                phraseFullSeats = fullSeatsInput.text.toString().trim().ifBlank { phraseFullSeats }
+                phraseVerified = verifiedInput.text.toString().trim().ifBlank { phraseVerified }
+                phraseNext = nextInput.text.toString().trim().ifBlank { phraseNext }
                 goal = goalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: goal
                 prefs.edit().putString("url", defaultUrl).putString("link", phraseLink)
                     .putString("start", phraseStart).putString("instagram", phraseInstagram)
-                    .putString("target", phraseTarget).putInt("goal", goal).apply()
+                    .putString("target", phraseTarget).putString("full_seats", phraseFullSeats)
+                    .putString("verified", phraseVerified).putString("next_task", phraseNext)
+                    .putInt("goal", goal).apply()
                 refreshDashboard()
                 Toast.makeText(this, "Paramètres enregistrés", Toast.LENGTH_SHORT).show()
             }
@@ -310,56 +326,88 @@ class FloatingBrowserService : Service() {
     }
 
     private fun performStep() {
-        val phrase = when (step) {
-            0 -> phraseLink
-            1 -> phraseStart
-            2 -> phraseInstagram
-            else -> phraseTarget
-        }
-        val quoted = JSONObject.quote(phrase)
         val js = when (step) {
-            0, 1, 3 -> """
-                (function(){
-                  var term=$quoted.toLocaleLowerCase();
-                  function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                  function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
-                  var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
-                  if(!all.length)return false;
-                  var candidates=all.map(clickTarget).filter(visible);
-                  candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
-                  var target=candidates[0]; if(!target)return false; target.click(); return true;
-                })();
-            """.trimIndent()
-            else -> """
-                (function(){
-                  var term=$quoted.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'');
-                  var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){
-                    try{var u=new URL(a.href);return (u.hostname==='instagram.com'||u.hostname.endsWith('.instagram.com'))&&a.href.toLowerCase().includes(term.replace('www.',''));}catch(e){return false;}
-                  });
-                  if(!links.length && term==='instagram.com') links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var h=new URL(a.href).hostname;return h==='instagram.com'||h.endsWith('.instagram.com');}catch(e){return false;}});
-                  if(!links.length)return false; links[0].click(); return true;
-                })();
-            """.trimIndent()
+            0, 1, 4, 5, 6 -> {
+                val phrase = when (step) {
+                    0 -> phraseLink
+                    1 -> phraseStart
+                    4 -> phraseTarget
+                    5 -> phraseVerified
+                    else -> phraseNext
+                }
+                val term = JSONObject.quote(phrase)
+                """
+                    (function(){
+                      var term=$term.toLocaleLowerCase();
+                      function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
+                      function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
+                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
+                      if(!all.length)return false;
+                      var candidates=all.map(clickTarget).filter(visible);
+                      candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
+                      var target=candidates[0]; if(!target)return false; target.click(); return true;
+                    })();
+                """.trimIndent()
+            }
+            2 -> {
+                val fullSeats = JSONObject.quote(phraseFullSeats.lowercase())
+                val next = JSONObject.quote(phraseNext)
+                """
+                    (function(){
+                      var body=(document.body.innerText||document.body.textContent||'').toLocaleLowerCase();
+                      var unavailable=body.includes($fullSeats);
+                      if(!unavailable)return 'valid';
+                      var term=$next.toLocaleLowerCase();
+                      function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
+                      function clickTarget(e){var n=e;for(var i=0;i<7&&n;i++,n=n.parentElement){if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;}return e;}
+                      var all=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&e.children.length===0&&(e.innerText||e.textContent||'').trim().toLocaleLowerCase().includes(term);});
+                      if(!all.length)return false;
+                      var candidates=all.map(clickTarget).filter(visible);
+                      candidates.sort(function(a,b){return a.getBoundingClientRect().top-b.getBoundingClientRect().top||a.getBoundingClientRect().left-b.getBoundingClientRect().left;});
+                      if(!candidates.length)return false;
+                      candidates[0].click(); return 'invalid_clicked';
+                    })();
+                """.trimIndent()
+            }
+            3 -> {
+                val term = JSONObject.quote(phraseInstagram)
+                """
+                    (function(){
+                      var term=$term.toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'');
+                      var links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){
+                        try{var u=new URL(a.href);return (u.hostname==='instagram.com'||u.hostname.endsWith('.instagram.com'))&&a.href.toLowerCase().includes(term.replace('www.',''));}catch(e){return false;}
+                      });
+                      if(!links.length && (term==='instagram.com'||term==='www.instagram.com')) links=Array.from(document.querySelectorAll('a[href]')).filter(function(a){try{var h=new URL(a.href).hostname;return h==='instagram.com'||h.endsWith('.instagram.com');}catch(e){return false;}});
+                      if(!links.length)return false; links[0].click(); return true;
+                    })();
+                """.trimIndent()
+            }
+            else -> return
         }
         busy = true
         browser?.evaluateJavascript(js) { result ->
             busy = false
-            if (!running || result != "true") return@evaluateJavascript
-            if (step < 3) {
-                step++
-                refreshDashboard()
-            } else {
-                successes++
-                prefs.edit().putInt("successes", successes).apply()
-                step = 0
-                refreshDashboard()
-                if (successes >= goal) {
-                    running = false
-                    handler.removeCallbacks(automationLoop)
+            if (!running) return@evaluateJavascript
+            when (step) {
+                2 -> when (result) {
+                    "\"valid\"" -> { step = 3; refreshDashboard() }
+                    "\"invalid_clicked\"" -> { step = 0; refreshDashboard() }
+                }
+                6 -> if (result == "true") {
+                    successes++
+                    prefs.edit().putInt("successes", successes).apply()
+                    step = 0
                     refreshDashboard()
-                    Toast.makeText(this, "Objectif atteint ! $successes étoiles.", Toast.LENGTH_LONG).show()
-                } else {
-                    browser?.post { browser?.loadUrl(defaultUrl) }
+                    if (successes >= goal) {
+                        running = false
+                        handler.removeCallbacks(automationLoop)
+                        refreshDashboard()
+                        Toast.makeText(this, "Objectif atteint ! $successes étoiles.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                else -> if (result == "true") {
+                    step++
+                    refreshDashboard()
                 }
             }
         } ?: run { busy = false }
