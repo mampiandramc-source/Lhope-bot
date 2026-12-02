@@ -388,20 +388,25 @@ class FloatingBrowserService : Service() {
                       function norm(s){return (s||'').toString().toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'').replace(/[\\s\\u00a0]+/g,'').trim();}
                       var wanted=norm($term);
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                      function isInstagram(s){s=norm(s);return s.indexOf('instagram.com')!==-1||s.indexOf('instagram')!==-1;}
-                      var nodes=Array.from(document.querySelectorAll('a[href],button,[role=link],[role=button],[onclick]')).filter(visible);
-                      var matches=nodes.map(function(e){
-                        var href=e.getAttribute('href')||e.href||'';
-                        var label=[e.innerText,e.textContent,e.getAttribute('aria-label'),e.getAttribute('title'),href].join(' ');
-                        var score=0;
-                        if(isInstagram(href))score+=5;
-                        if(isInstagram(label))score+=4;
-                        if(wanted && norm(label).indexOf(wanted)!==-1)score+=3;
-                        return {el:e,score:score,top:e.getBoundingClientRect().top,left:e.getBoundingClientRect().left};
+                      function instagramUrl(raw){
+                        try {
+                          var u=new URL(raw,document.baseURI);
+                          return (u.hostname==='instagram.com'||u.hostname==='www.instagram.com'||u.hostname.endsWith('.instagram.com')) ? u.href : '';
+                        } catch(e) { return ''; }
+                      }
+                      var anchors=Array.from(document.querySelectorAll('a[href]')).filter(visible).map(function(a){
+                        var href=a.getAttribute('href')||a.href||'';
+                        var direct=instagramUrl(href);
+                        var label=[a.innerText,a.textContent,a.getAttribute('aria-label'),a.getAttribute('title')].join(' ');
+                        var textMatch=/(?:https?:\\/\\/)?(?:www\\.)?instagram\\.com\\/[^\\s"'<>]+/i.exec(label);
+                        var score=direct?10:0;
+                        if(textMatch)score+=8;
+                        if(wanted && norm(label).indexOf(wanted)!==-1)score+=4;
+                        return {el:a,score:score,top:a.getBoundingClientRect().top,left:a.getBoundingClientRect().left};
                       }).filter(function(x){return x.score>0;});
-                      matches.sort(function(a,b){return b.score-a.score||a.top-b.top||a.left-b.left;});
-                      if(!matches.length)return 'not_found';
-                      var target=matches[0].el;
+                      anchors.sort(function(a,b){return b.score-a.score||a.top-b.top||a.left-b.left;});
+                      if(!anchors.length)return 'not_found';
+                      var target=anchors[0].el;
                       target.scrollIntoView({block:'center',behavior:'instant'});
                       target.click();
                       return 'clicked';
