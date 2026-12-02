@@ -382,47 +382,48 @@ class FloatingBrowserService : Service() {
                 """.trimIndent()
             }
             3 -> {
-                // The Instagram URL changes every task. Use the stable text below it
-                // as an anchor, then click the nearest clickable element above it.
-                // Deliberately do not inspect or validate the destination URL.
+                // Inspect the full DOM, not just visible anchor text. The URL may be
+                // truncated on screen or stored on a custom clickable component.
                 """
                     (function(){
-                      function norm(s){return (s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase().replace(/\\s+/g,' ').trim();}
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                      function clickable(e){
+                      function clickTarget(e){
                         var n=e;
-                        for(var i=0;i<8&&n;i++,n=n.parentElement){
-                          if(n.matches&&n.matches('a,button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;
+                        for(var i=0;i<10&&n;i++,n=n.parentElement){
+                          if(n.matches&&n.matches('a[href],button,[role=button],[onclick],input[type=button],input[type=submit]'))return n;
                         }
-                        return null;
+                        return e;
                       }
-                      var reference='confirmez votre';
-                      var matches=Array.from(document.querySelectorAll('body *')).filter(function(e){
-                        return visible(e)&&e.children.length===0&&norm(e.innerText||e.textContent||'').includes(reference);
-                      });
-                      if(!matches.length)return 'reference_not_found';
-                      matches.sort(function(a,b){
-                        var ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
-                        return (ar.width*ar.height)-(br.width*br.height);
-                      });
-                      var ref=matches[0],r=ref.getBoundingClientRect();
-                      if(r.top<0||r.top>window.innerHeight)return 'reference_outside_view';
-                      var xs=[r.left+r.width/2,r.left+Math.min(12,r.width/3),r.right-Math.min(12,r.width/3)];
-                      var target=null;
-                      // Scan upward from the reference; the first clickable hit is the nearest one.
-                      for(var y=Math.floor(r.top)-1;y>=Math.max(0,Math.floor(r.top)-100)&&!target;y--){
-                        for(var xi=0;xi<xs.length;xi++){
-                          var hit=document.elementFromPoint(xs[xi],y);
-                          var candidate=hit&&clickable(hit);
-                          if(candidate&&visible(candidate)){
-                            var cr=candidate.getBoundingClientRect();
-                            if(cr.bottom<=r.top+2){target=candidate;break;}
-                          }
-                        }
+                      function instagramEvidence(e){
+                        var parts=[];
+                        try{
+                          parts.push(e.innerText||'',e.textContent||'',e.innerHTML||'',e.outerHTML||'');
+                          Array.from(e.attributes||[]).forEach(function(a){parts.push(a.name+'='+a.value);});
+                        }catch(_){}
+                        return /instagram\\s*\\.\\s*com/i.test(parts.join(' '));
                       }
-                      if(!target)return 'click_target_not_found';
+                      var nodes=Array.from(document.querySelectorAll('body *')).filter(function(e){return visible(e)&&instagramEvidence(e);});
+                      if(!nodes.length)return 'instagram_not_in_dom';
+                      var scored=[];
+                      nodes.forEach(function(node){
+                        var target=clickTarget(node);
+                        if(!target||!visible(target))return;
+                        var r=target.getBoundingClientRect();
+                        var attrs=Array.from(target.attributes||[]).map(function(a){return a.name+'='+a.value;}).join(' ');
+                        var raw=[target.getAttribute('href'),target.getAttribute('data-href'),target.getAttribute('data-url'),target.getAttribute('onclick'),attrs].join(' ');
+                        var score=0;
+                        if(target.matches('a[href]'))score+=10;
+                        if(/instagram\\s*\\.\\s*com/i.test(raw))score+=12;
+                        if(target.matches('button,[role=button],[onclick]'))score+=3;
+                        if(/copy|copier/i.test(raw))score-=8;
+                        scored.push({el:target,score:score,top:r.top,left:r.left,area:r.width*r.height});
+                      });
+                      if(!scored.length)return 'instagram_element_not_clickable';
+                      scored.sort(function(a,b){return b.score-a.score||a.area-b.area||a.top-b.top||a.left-b.left;});
+                      var target=scored[0].el;
+                      try{target.scrollIntoView({block:'center',behavior:'instant'});}catch(_){}
                       target.click();
-                      return 'clicked_by_reference';
+                      return 'clicked_dom_element';
                     })();
                 """.trimIndent()
             }
