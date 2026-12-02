@@ -66,8 +66,8 @@ class FloatingBrowserService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(title)
-        header.addView(smallButton("—") { minimizeWindow() })
-        header.addView(smallButton("✕") { closeWindow() })
+        header.addView(windowControlButton("−") { minimizeWindow() })
+        header.addView(windowControlButton("×") { closeWindow() })
         root.addView(header)
 
         val addressRow = LinearLayout(this).apply {
@@ -221,6 +221,27 @@ class FloatingBrowserService : Service() {
             } catch (_: Exception) {
                 Toast.makeText(this, "Impossible de lire les liens de cette page.", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun windowControlButton(label: String, action: () -> Unit): Button {
+        val density = resources.displayMetrics.density
+        return Button(this).apply {
+            text = label
+            textSize = 21f
+            minWidth = (48 * density).toInt()
+            minimumWidth = (48 * density).toInt()
+            minHeight = (44 * density).toInt()
+            minimumHeight = (44 * density).toInt()
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                (48 * density).toInt(),
+                (44 * density).toInt()
+            ).apply {
+                marginStart = (3 * density).toInt()
+                marginEnd = (3 * density).toInt()
+            }
+            setOnClickListener { action() }
         }
     }
 
