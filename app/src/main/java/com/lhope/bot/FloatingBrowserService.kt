@@ -77,8 +77,13 @@ class FloatingBrowserService : Service() {
         phraseStart = prefs.getString("start", phraseStart) ?: phraseStart
         phraseInstagram = prefs.getString("instagram", phraseInstagram) ?: phraseInstagram
         phraseTarget = prefs.getString("target", phraseTarget) ?: phraseTarget
-        phraseFullSeats = prefs.getString("full_seats", phraseFullSeats) ?: phraseFullSeats
-        phraseVerified = prefs.getString("verified", phraseVerified) ?: phraseVerified
+        phraseFullSeats = (prefs.getString("full_seats", phraseFullSeats) ?: phraseFullSeats).let {
+            if (it.equals("toutes les places sont prise", ignoreCase = true)) "Toutes les places sont prises" else it
+        }
+        phraseVerified = (prefs.getString("verified", phraseVerified) ?: phraseVerified).let {
+            if (it.equals("vérifié ma tâche", ignoreCase = true)) "Continuer" else it
+        }
+        prefs.edit().putString("full_seats", phraseFullSeats).putString("verified", phraseVerified).apply()
         phraseNext = prefs.getString("next_task", phraseNext) ?: phraseNext
         goal = prefs.getInt("goal", 20).coerceAtLeast(1)
         successes = prefs.getInt("successes", 0).coerceAtLeast(0)
