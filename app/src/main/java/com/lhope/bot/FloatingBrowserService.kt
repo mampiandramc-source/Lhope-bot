@@ -387,38 +387,73 @@ class FloatingBrowserService : Service() {
                 """.trimIndent()
             }
             3 -> {
-                // Click the visible ↗ control, then wait for Instagram navigation.
+                // The ↗ is rendered as an icon, so detect the Instagram URL anchor itself,
+                // not the glyph text. Prefer the link inside the "Ouvrez le profil..." task card.
                 """
                     (function(){
-                      function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
-                      function compact(s){return (s||'').replace(/\\s+/g,'').trim();}
-                      var arrows=Array.from(document.querySelectorAll('body *')).filter(function(e){
-                        if(!visible(e)||e.children.length!==0)return false;
-                        var t=compact(e.innerText||e.textContent||'');
-                        var a=compact((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||''));
-                        return t==='↗'||t==='↗️'||a.indexOf('↗')>=0;
-                      });
-                      if(!arrows.length)return 'arrow_not_found';
-                      var candidates=[];
-                      arrows.forEach(function(e){
+                      function visible(e){
+                        if(!e)return false;
+                        var r=e.getBoundingClientRect(),s=getComputedStyle(e);
+                        return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;
+                      }
+                      function hasInstagramUrl(e){
+                        var h=(e.getAttribute('href')||e.href||'').trim();
+                        return /(^|\\.)instagram\\.com([/:?#]|$)|instagr\\.am/i.test(h);
+                      }
+                      function taskCard(e){
                         var n=e;
-                        for(var i=0;i<9&&n;i++,n=n.parentElement){
-                          if(n.matches&&n.matches('a[href],button,[role=button],[onclick],[tabindex]')){
-                            var r=n.getBoundingClientRect();
-                            var raw=[n.getAttribute('href'),n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('onclick'),n.outerHTML].join(' ');
-                            var score=(/instagram|instagr\\.am/i.test(raw)?10:0)+(n.matches('a[href]')?5:0);
-                            candidates.push({el:n,score:score,area:r.width*r.height,top:r.top,left:r.left});
-                            break;
+                        for(var i=0;i<7&&n;i++,n=n.parentElement){
+                          var t=(n.innerText||n.textContent||'').toLocaleLowerCase();
+                          if(t.indexOf('ouvrez le profil')>=0||t.indexOf('open profile')>=0)return n;
+                        }
+                        return null;
+                      }
+                      var anchors=Array.from(document.querySelectorAll('a[href]')).filter(function(a){return visible(a)&&hasInstagramUrl(a);});
+                      var preferred=anchors.map(function(a){return {el:a,card:taskCard(a)};}).filter(function(x){return !!x.card;});
+                      var chosen=null;
+                      if(preferred.length){
+                        preferred.sort(function(a,b){
+                          var ar=a.el.getBoundingClientRect(),br=b.el.getBoundingClientRect();
+                          return (ar.width*ar.height)-(br.width*br.height);
+                        });
+                        chosen=preferred[0].el;
+                      } else if(anchors.length){
+                        anchors.sort(function(a,b){
+                          var ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
+                          return (ar.width*ar.height)-(br.width*br.height)||ar.top-br.top;
+                        });
+                        chosen=anchors[0];
+                      }
+                      if(chosen){
+                        if(chosen.getAttribute('aria-disabled')==='true')return 'arrow_disabled';
+                        try{chosen.scrollIntoView({block:'center'});}catch(_){}
+                        chosen.click();
+                        return 'arrow_clicked';
+                      }
+                      // Fallback for pages where the arrow is a button wrapping a nested SVG/icon.
+                      var labels=Array.from(document.querySelectorAll('body *')).filter(function(e){
+                        if(!visible(e)||e.children.length!==0)return false;
+                        var t=(e.innerText||e.textContent||'').trim().toLocaleLowerCase();
+                        return t.indexOf('ouvrez le profil')>=0||t.indexOf('open profile')>=0;
+                      });
+                      for(var k=0;k<labels.length;k++){
+                        var card=labels[k];
+                        for(var j=0;j<7&&card;j++,card=card.parentElement){
+                          var buttons=Array.from(card.querySelectorAll('button,[role=button],[onclick],a[href]')).filter(visible);
+                          if(buttons.length){
+                            var iconButton=buttons.find(function(b){
+                              var t=((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')).trim();
+                              return /↗|open|ouvrir|instagram/i.test(t)||hasInstagramUrl(b);
+                            });
+                            if(iconButton){
+                              try{iconButton.scrollIntoView({block:'center'});}catch(_){}
+                              iconButton.click();
+                              return 'arrow_clicked';
+                            }
                           }
                         }
-                      });
-                      if(!candidates.length)return 'arrow_not_clickable';
-                      candidates.sort(function(a,b){return b.score-a.score||a.area-b.area||a.top-b.top||a.left-b.left;});
-                      var target=candidates[0].el;
-                      if(target.disabled||target.getAttribute('aria-disabled')==='true')return 'arrow_disabled';
-                      try{target.scrollIntoView({block:'center'});}catch(_){}
-                      target.click();
-                      return 'arrow_clicked';
+                      }
+                      return 'instagram_link_not_found';
                     })();
                 """.trimIndent()
             }
@@ -438,7 +473,7 @@ class FloatingBrowserService : Service() {
                     "\"arrow_not_found\"" -> {
                         running = false
                         refreshDashboard()
-                        Toast.makeText(this, "Symbole ↗ introuvable sur cette tâche. Vérifie que la flèche est visible.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Lien Instagram de la flèche ↗ introuvable dans la carte de tâche.", Toast.LENGTH_LONG).show()
                     }
                     "\"arrow_not_clickable\"" -> {
                         running = false
