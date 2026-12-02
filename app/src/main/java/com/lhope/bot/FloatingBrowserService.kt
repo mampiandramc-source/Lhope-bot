@@ -46,8 +46,8 @@ class FloatingBrowserService : Service() {
     private var phraseStart = "Commencer"
     private var phraseInstagram = "www.instagram.com"
     private var phraseTarget = "Zeze"
-    private var phraseFullSeats = "toutes les places sont prise"
-    private var phraseVerified = "vérifié ma tâche"
+    private var phraseFullSeats = "Toutes les places sont prises"
+    private var phraseVerified = "Continuer"
     private var phraseNext = "tâche suivante"
     private var goal = 20
     private var successes = 0
@@ -285,7 +285,7 @@ class FloatingBrowserService : Service() {
                 3 -> "Clic sur ↗ (lien Instagram)"
                 4 -> "Recherche de $phraseTarget"
                 8 -> "Attente de l'ouverture Instagram"
-                5 -> "Vérifié ma tâche"
+                5 -> "Continuer"
                 6 -> "Tâche suivante"
                 else -> "Retour vers le site des tâches"
             }
@@ -305,7 +305,7 @@ class FloatingBrowserService : Service() {
         val instaInput = field("Texte / domaine Instagram", phraseInstagram)
         val targetInput = field("Texte à cliquer sur Instagram", phraseTarget)
         val fullSeatsInput = field("Message si toutes les places sont prises", phraseFullSeats)
-        val verifiedInput = field("Texte à cliquer : vérifié ma tâche", phraseVerified)
+        val verifiedInput = field("Texte à cliquer après Instagram : Continuer", phraseVerified)
         val nextInput = field("Bouton tâche suivante", phraseNext)
         val goalInput = field("Nombre de réussites avant arrêt", goal.toString())
         val dialog = android.app.AlertDialog.Builder(this)
@@ -370,12 +370,14 @@ class FloatingBrowserService : Service() {
             }
             2 -> {
                 val fullSeats = JSONObject.quote(phraseFullSeats.lowercase())
+                val fullSeatsPlural = JSONObject.quote("toutes les places sont prises")
+                val fullSeatsSingular = JSONObject.quote("toutes les places sont prise")
                 val next = JSONObject.quote(phraseNext)
                 """
                     (function(){
                       function norm(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();}
                       var body=norm(document.body.innerText||document.body.textContent||'');
-                      var unavailable=body.includes(norm($fullSeats));
+                      var unavailable=body.includes(norm($fullSeats))||body.includes(norm($fullSeatsPlural))||body.includes(norm($fullSeatsSingular));
                       if(!unavailable)return 'valid';
                       var term=norm($next);
                       function visible(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)!==0;}
