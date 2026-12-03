@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Lhope Bot",
+  "version": "1.0.0",
+  "description": "Assistant de navigation et de suivi des tâches Instagram sur pr.social.",
+  "permissions": ["storage", "tabs", "scripting", "activeTab"],
+  "host_permissions": ["https://pr.social/*", "https://*.pr.social/*", "https://www.instagram.com/*", "https://instagram.com/*", "https://l.instagram.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Lhope Bot", "default_popup": "popup.html" },
+  "content_scripts": [
+    { "matches": ["https://pr.social/*", "https://*.pr.social/*"], "js": ["content.js"], "run_at": "document_idle" },
+    { "matches": ["https://www.instagram.com/*", "https://instagram.com/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}
