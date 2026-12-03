@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lhope Bot</title><link rel="stylesheet" href="popup.css"></head>
+<body><main>
+<header><div><b>LHOPE BOT</b><small>Task assistant</small></div><span id="status">EN PAUSE</span></header>
+<section class="counter"><strong id="count">0 / 20</strong><div class="track"><i id="progress"></i></div><small id="step">Prêt à démarrer</small></section>
+<div class="actions"><button id="start">▶ Démarrer</button><button id="pause" class="secondary">Ⅱ Pause</button></div>
+<details><summary>Réglages</summary>
+<label>Site de départ<input id="url" value="https://pr.social/tasks"></label>
+<label>Texte du lien Instagram<input id="link" value="Lien sur instagram"></label>
+<label>Bouton de départ<input id="startText" value="Commencer"></label>
+<label>Texte à rechercher sur Instagram<input id="target" value="Zeze"></label>
+<label>Message de places prises<input id="fullSeats" value="Toutes les places sont prises"></label>
+<label>Bouton après Instagram<input id="continueText" value="Continuer"></label>
+<label>Tâche suivante<input id="next" value="Tâche suivante"></label>
+<label>Objectif<input id="goal" type="number" min="1" value="20"></label>
+<button id="save" class="secondary">Enregistrer les réglages</button>
+</details>
+<p class="note">L'extension agit dans l'onglet actif. Garde la page de tâches ouverte pendant l'automatisation.</p>
+</main><script src="popup.js"></script></body></html>
