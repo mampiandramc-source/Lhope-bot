@@ -12,7 +12,7 @@ async function tick(){
   if(url.includes("instagram.com")){
     if(state.phase!=="instagram"){state.phase="instagram";await say("Instagram ouvert — recherche de "+state.target);}
     const r=await inject("target");
-    if(r==="clicked"){await save({phase:"returning"});await say("Cible cliquée — retour à la tâche");await chrome.tabs.goBack(tabId);}
+    if(r==="clicked"){await save({phase:"returning",verifiedPending:true});await say("Cible cliquée — retour à la tâche");await chrome.tabs.goBack(tabId);}
     else if(r==="not_found")await say("Recherche de "+state.target+"…");
     return;
   }
@@ -24,12 +24,17 @@ async function tick(){
   }
   if(state.phase==="next"){
     const r=await inject("next");
-    if(r==="clicked"){const n=state.successes+1;await save({successes:n,phase:"link"});if(n>=state.goal){await pause("Objectif atteint");return;}await say("Tâche suivante — nouvelle boucle");return;}
+    if(r==="clicked"){const n=state.successes+(state.verifiedPending?1:0);await save({successes:n,verifiedPending:false,phase:"link"});if(n>=state.goal){await pause("Objectif atteint");return;}await say("Tâche suivante — nouvelle boucle");return;}
     await say("Recherche de "+state.next);return;
   }
   if(state.phase==="start"){
+    const r=await inject("start");
+    if(r==="clicked"){await save({phase:"availability"});await say("Commencer cliqué — vérification des places");return;}
+    await say("Recherche de "+state.startText);return;
+  }
+  if(state.phase==="availability"){
     const r=await inject("availability");
-    if(r==="full"){await save({phase:"next"});await say("Places prises — passage à la tâche suivante");return;}
+    if(r==="full"){await save({phase:"next",verifiedPending:false});await say("Places prises — passage à la tâche suivante");return;}
     if(r==="available"){await save({phase:"arrow"});await say("Places disponibles — repérage de ↗");return;}
     await say("Vérification des places");return;
   }
