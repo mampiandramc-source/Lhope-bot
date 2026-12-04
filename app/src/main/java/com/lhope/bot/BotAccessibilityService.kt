@@ -30,6 +30,8 @@ class BotAccessibilityService : AccessibilityService() {
         const val ACTION_PAUSE = "com.lhope.bot.PAUSE"
         const val ACTION_RESUME = "com.lhope.bot.RESUME"
         const val ACTION_STOP = "com.lhope.bot.STOP"
+        const val ACTION_SCAN = "com.lhope.bot.SCAN"
+        const val ACTION_SCAN_RESULT = "com.lhope.bot.SCAN_RESULT"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -49,6 +51,7 @@ class BotAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_START -> startBot()
+                ACTION_SCAN -> scanVisibleScreen()
                 ACTION_PAUSE -> pauseBot("Pause manuelle")
                 ACTION_RESUME -> resumeBot()
                 ACTION_STOP -> stopBot("Arrêté")
@@ -59,7 +62,7 @@ class BotAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val filter = IntentFilter().apply {
-            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP)
+            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP); addAction(ACTION_SCAN)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(commandReceiver, filter)
@@ -73,6 +76,55 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() { pauseBot("Service interrompu") }
+
+
+    private fun scanVisibleScreen() {
+        val root = rootInActiveWindow
+        if (root == null) {
+            sendScanResult("AUCUN ÉCRAN ACCESSIBLE\n\nLe service Accessibilité ne peut pas lire l'écran actuel. Vérifie que LHope Bot est activé dans les paramètres Android, puis ouvre une page dans Quetta ou Chrome.")
+            return
+        }
+        val report = StringBuilder()
+        report.append("MÉTHODE : ACCESSIBILITÉ ANDROID\n")
+        report.append("APPLICATION : ").append(root.packageName?.toString() ?: "inconnue").append("\n")
+        report.append("ÉCRAN : ").append(root.className?.toString() ?: "inconnu").append("\n\n")
+        val seen = LinkedHashSet<String>()
+        var total = 0
+        var textCount = 0
+        var clickableCount = 0
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 40 || total >= 150) return
+            total++
+            val text = node.text?.toString()?.trim().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val clickable = node.isClickable || node.isFocusable
+            if (text.isNotBlank() || desc.isNotBlank() || clickable) {
+                val key = text + "|" + desc + "|" + node.className
+                if (seen.add(key)) {
+                    if (text.isNotBlank() || desc.isNotBlank()) textCount++
+                    if (clickable) clickableCount++
+                    report.append(if (clickable) "[ÉLÉMENT CLIQUABLE] " else "[ÉLÉMENT] ")
+                    report.append(node.className?.toString()?.substringAfterLast('.') ?: "élément")
+                    if (text.isNotBlank()) report.append("\n  Texte : ").append(text)
+                    if (desc.isNotBlank()) report.append("\n  Description : ").append(desc)
+                    report.append("\n")
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                walk(child, depth + 1)
+            }
+        }
+        walk(root, 0)
+        report.insert(0, "RÉSUMÉ : " + textCount + " éléments avec texte/description • " + clickableCount + " éléments cliquables\n\n")
+        if (total >= 150) report.append("\n… Analyse limitée aux 150 premiers éléments pour garder le rapport léger.")
+        report.append("\n\nLIMITES : cette lecture montre ce qu'Android expose à Accessibilité. Elle ne lit pas directement le code HTML ni les URL cachées des liens.")
+        sendScanResult(report.toString())
+    }
+
+    private fun sendScanResult(report: String) {
+        sendBroadcast(Intent(ACTION_SCAN_RESULT).setPackage(packageName).putExtra("report", report))
+    }
 
     private fun startBot() {
         scenario = ScenarioStore.load(this)
