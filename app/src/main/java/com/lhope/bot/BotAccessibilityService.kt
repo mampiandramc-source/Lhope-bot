@@ -34,6 +34,8 @@ class BotAccessibilityService : AccessibilityService() {
         const val ACTION_RESTART = "com.lhope.bot.RESTART"
         const val ACTION_SCAN = "com.lhope.bot.SCAN"
         const val ACTION_SCAN_RESULT = "com.lhope.bot.SCAN_RESULT"
+        const val ACTION_SYNC = "com.lhope.bot.SYNC"
+        const val ACTION_OPEN_DIAGNOSTIC = "com.lhope.bot.OPEN_DIAGNOSTIC"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -54,6 +56,7 @@ class BotAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 ACTION_START -> startBot()
                 ACTION_SCAN -> scanVisibleScreen()
+                ACTION_SYNC -> syncCurrentScreen()
                 ACTION_PAUSE -> pauseBot("Pause manuelle")
                 ACTION_RESUME -> resumeBot()
                 ACTION_STOP -> stopBot("Arrêté")
@@ -65,7 +68,7 @@ class BotAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val filter = IntentFilter().apply {
-            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP); addAction(ACTION_RESTART); addAction(ACTION_SCAN)
+            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP); addAction(ACTION_RESTART); addAction(ACTION_SCAN); addAction(ACTION_SYNC)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(commandReceiver, filter)
@@ -200,12 +203,8 @@ class BotAccessibilityService : AccessibilityService() {
                 return
             }
             val activePackage = root.packageName?.toString().orEmpty()
-            if (!activePackage.contains("chrome", ignoreCase = true) &&
-                !activePackage.contains("quetta", ignoreCase = true)) {
-                updateStatus("En attente de Chrome ou Quetta")
-                handler.postDelayed(this, 700L)
-                return
-            }
+            // Le bot suit l'application actuellement au premier plan, y compris Instagram Lite.
+            // Les actions restent limitées aux textes explicitement configurés par l'utilisateur.
 
             if (waitingForTrigger) {
                 val trigger = findTextNode(root, scenario.restartTrigger)
@@ -324,39 +323,39 @@ class BotAccessibilityService : AccessibilityService() {
 
     private fun showOverlay() {
         if (overlay != null || windowManager == null) return
+        val panelWidth = minOf(dp(280), resources.displayMetrics.widthPixels - dp(16))
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            background = rounded(Color.rgb(17, 24, 39), dp(18), Color.rgb(61, 75, 102), dp(1))
-            elevation = dp(10).toFloat()
+            setPadding(dp(8), dp(6), dp(8), dp(7))
+            background = rounded(Color.rgb(15, 22, 36), dp(15), Color.rgb(58, 75, 105), dp(1))
+            elevation = dp(9).toFloat()
         }
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val header = TextView(this).apply {
-            text = "LHOPE BOT  •  CONTRÔLE"
-            textSize = 14f
+            text = "LHOPE BOT  •  DÉPLACER"
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(4), dp(7), dp(8), dp(7))
+            setTextColor(Color.rgb(190, 205, 230))
+            setPadding(dp(4), dp(3), dp(4), dp(3))
         }
-        headerRow.addView(header, LinearLayout.LayoutParams(0, dp(44), 1f))
-        headerRow.addView(overlayButton("FERMER") { removeOverlay() }, LinearLayout.LayoutParams(dp(92), dp(44)))
+        headerRow.addView(header, LinearLayout.LayoutParams(0, dp(25), 1f))
+        headerRow.addView(overlayButton("×", { removeOverlay() }, 17f), LinearLayout.LayoutParams(dp(34), dp(30)))
         panel.addView(headerRow)
         statusView = TextView(this).apply {
             text = statusText
-            textSize = 12f
+            textSize = 10f
+            maxLines = 1
             setTextColor(Color.rgb(194, 205, 224))
-            setPadding(dp(5), dp(5), dp(5), dp(12))
+            setPadding(dp(4), dp(1), dp(4), dp(5))
         }
         panel.addView(statusView)
-        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        rowOne.addView(overlayButton("REDÉMARRER") { restartBot() }, overlayButtonParams())
-        rowOne.addView(overlayButton("PAUSE") { pauseBot("Pause manuelle") }, overlayButtonParams())
-        panel.addView(rowOne)
-        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        rowTwo.addView(overlayButton("REPRENDRE") { resumeBot() }, overlayButtonParams())
-        rowTwo.addView(overlayButton("ARRÊTER") { stopBot("Arrêté") }, overlayButtonParams())
-        panel.addView(rowTwo)
-        val panelWidth = (resources.displayMetrics.widthPixels * 0.90f).toInt()
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        controls.addView(overlayButton("▶", { resumeBot() }, 16f), compactButtonParams())
+        controls.addView(overlayButton("Ⅱ", { pauseBot("Pause manuelle") }, 16f), compactButtonParams())
+        controls.addView(overlayButton("↻", { restartBot() }, 16f), compactButtonParams())
+        controls.addView(overlayButton("Diag", { openDiagnostic() }, 10f), compactButtonParams())
+        controls.addView(overlayButton("⟳", { syncCurrentScreen() }, 16f), compactButtonParams())
+        panel.addView(controls)
         val params = WindowManager.LayoutParams(
             panelWidth, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -393,8 +392,8 @@ class BotAccessibilityService : AccessibilityService() {
         runCatching { windowManager?.addView(panel, params); overlay = panel }
     }
 
-    private fun overlayButtonParams() = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
-        setMargins(dp(3), dp(3), dp(3), dp(3))
+    private fun compactButtonParams() = LinearLayout.LayoutParams(0, dp(39), 1f).apply {
+        setMargins(dp(2), dp(1), dp(2), dp(1))
     }
 
     private fun rounded(color: Int, radius: Int, strokeColor: Int, strokeWidth: Int) =
@@ -402,14 +401,49 @@ class BotAccessibilityService : AccessibilityService() {
             setColor(color); cornerRadius = radius.toFloat(); setStroke(strokeWidth, strokeColor)
         }
 
-    private fun overlayButton(label: String, click: () -> Unit): Button =
+    private fun overlayButton(label: String, click: () -> Unit, size: Float = 16f): Button =
         Button(this).apply {
-            text = label; textSize = 11f; isAllCaps = false
-            minHeight = dp(48); setPadding(dp(4), 0, dp(4), 0)
+            text = label; textSize = size; isAllCaps = false
+            minHeight = dp(36); minimumHeight = dp(36); minimumWidth = 0
+            setPadding(dp(1), 0, dp(1), 0)
             setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(42, 55, 78), dp(12), Color.rgb(83, 101, 133), dp(1))
+            background = rounded(Color.rgb(39, 53, 77), dp(10), Color.rgb(77, 96, 128), dp(1))
             setOnClickListener { click() }
         }
+
+    private fun openDiagnostic() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_OPEN_DIAGNOSTIC
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
+        handler.postDelayed({ scanVisibleScreen() }, 350L)
+    }
+
+    private fun syncCurrentScreen() {
+        val root = rootInActiveWindow
+        if (root == null) {
+            updateStatus("Sync impossible • écran inaccessible")
+            return
+        }
+        missingSince = 0L
+        val app = root.packageName?.toString()?.substringAfterLast('.') ?: "application"
+        var count = 0
+        fun countNodes(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 30 || count >= 300) return
+            count++
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                countNodes(child, depth + 1)
+            }
+        }
+        countNodes(root, 0)
+        updateStatus("Synchronisé • $app • $count éléments")
+        if (running && !paused) {
+            handler.removeCallbacks(tick)
+            handler.postDelayed(tick, 250L)
+        }
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
