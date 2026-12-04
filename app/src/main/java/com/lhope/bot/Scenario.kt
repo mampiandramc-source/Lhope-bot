@@ -14,7 +14,8 @@ data class BotAction(
     val findText: String,
     val clickText: String = "",
     val conditions: List<BotCondition> = emptyList(),
-    val nextActionNumber: Int = 0
+    val nextActionNumber: Int = 0,
+    val actionType: String = "TEXT"
 )
 
 data class BotScenario(
@@ -46,7 +47,8 @@ object ScenarioStore {
                     item.optString("findText"),
                     item.optString("clickText"),
                     conditions,
-                    item.optInt("nextActionNumber")
+                    item.optInt("nextActionNumber"),
+                    item.optString("actionType", "TEXT")
                 )
             }
             BotScenario(
@@ -72,6 +74,7 @@ object ScenarioStore {
             item.put("findText", action.findText)
             item.put("clickText", action.clickText)
             item.put("nextActionNumber", action.nextActionNumber)
+            item.put("actionType", action.actionType)
             val conditions = JSONArray()
             action.conditions.forEach { condition ->
                 conditions.put(JSONObject().put("whenText", condition.whenText)
