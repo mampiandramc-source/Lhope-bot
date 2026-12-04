@@ -1,1 +1,0 @@
-# Lhope Bot ProGuard rules
