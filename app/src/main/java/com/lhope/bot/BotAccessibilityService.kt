@@ -17,6 +17,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.View
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -258,13 +259,46 @@ class BotAccessibilityService : AccessibilityService() {
         controls.addView(overlayButton("STOP") { stopBot("Arrêté") }, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(overlayButton("×") { removeOverlay() }, LinearLayout.LayoutParams(0, -2, 0.55f))
         panel.addView(controls)
+        val panelWidth = (resources.displayMetrics.widthPixels * 0.88f).toInt()
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 90 }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = ((resources.displayMetrics.widthPixels - panelWidth) / 2).coerceAtLeast(0)
+            y = 90
+        }
+
+        // Faire glisser le panneau en touchant son en-tête.
+        header.setOnTouchListener(object : View.OnTouchListener {
+            private var downRawX = 0f
+            private var downRawY = 0f
+            private var startX = 0
+            private var startY = 0
+
+            override fun onTouch(view: View, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = startX + (event.rawX - downRawX).toInt()
+                        params.y = (startY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
+                        runCatching { windowManager?.updateViewLayout(panel, params) }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+                }
+                return false
+            }
+        })
         runCatching { windowManager?.addView(panel, params); overlay = panel }
     }
 
