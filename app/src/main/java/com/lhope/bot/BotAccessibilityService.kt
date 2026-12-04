@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +31,7 @@ class BotAccessibilityService : AccessibilityService() {
         const val ACTION_PAUSE = "com.lhope.bot.PAUSE"
         const val ACTION_RESUME = "com.lhope.bot.RESUME"
         const val ACTION_STOP = "com.lhope.bot.STOP"
+        const val ACTION_RESTART = "com.lhope.bot.RESTART"
         const val ACTION_SCAN = "com.lhope.bot.SCAN"
         const val ACTION_SCAN_RESULT = "com.lhope.bot.SCAN_RESULT"
     }
@@ -55,6 +57,7 @@ class BotAccessibilityService : AccessibilityService() {
                 ACTION_PAUSE -> pauseBot("Pause manuelle")
                 ACTION_RESUME -> resumeBot()
                 ACTION_STOP -> stopBot("Arrêté")
+                ACTION_RESTART -> restartBot()
             }
         }
     }
@@ -62,7 +65,7 @@ class BotAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val filter = IntentFilter().apply {
-            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP); addAction(ACTION_SCAN)
+            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP); addAction(ACTION_RESTART); addAction(ACTION_SCAN)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(commandReceiver, filter)
@@ -143,6 +146,24 @@ class BotAccessibilityService : AccessibilityService() {
         showOverlay()
     }
 
+
+    private fun restartBot() {
+        scenario = ScenarioStore.load(this)
+        if (scenario.actions.isEmpty()) {
+            stopBot("Aucun scénario à redémarrer")
+            return
+        }
+        currentIndex = 0
+        running = true
+        paused = false
+        waitingForTrigger = false
+        missingSince = 0L
+        showOverlay()
+        updateStatus("Redémarrage • étape 1/${scenario.actions.size}")
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
     private fun resumeBot() {
         if (scenario.actions.isEmpty()) scenario = ScenarioStore.load(this)
         if (scenario.actions.isEmpty()) { updateStatus("Aucun scénario"); return }
@@ -161,6 +182,18 @@ class BotAccessibilityService : AccessibilityService() {
     private val tick = object : Runnable {
         override fun run() {
             if (!running || paused) return
+            val pendingAction = scenario.actions.getOrNull(currentIndex)
+            if (pendingAction?.actionType == "BACK") {
+                if (performGlobalAction(GLOBAL_ACTION_BACK)) {
+                    missingSince = 0L
+                    currentIndex++
+                    updateStatus("Retour Android • ${pendingAction.title}")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else {
+                    pauseBot("Impossible d'effectuer le retour Android")
+                }
+                return
+            }
             val root = rootInActiveWindow
             if (root == null) {
                 handleNoMatch("Écran inaccessible")
@@ -288,60 +321,66 @@ class BotAccessibilityService : AccessibilityService() {
         return dispatchGesture(gesture, null, null)
     }
 
+
     private fun showOverlay() {
         if (overlay != null || windowManager == null) return
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 12)
-            setBackgroundColor(Color.rgb(247, 246, 252))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            background = rounded(Color.rgb(17, 24, 39), dp(18), Color.rgb(61, 75, 102), dp(1))
+            elevation = dp(10).toFloat()
         }
+        val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val header = TextView(this).apply {
-            text = "LHOPE BOT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(77, 45, 135))
+            text = "LHOPE BOT  •  CONTRÔLE"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(4), dp(7), dp(8), dp(7))
         }
-        panel.addView(header)
+        headerRow.addView(header, LinearLayout.LayoutParams(0, dp(44), 1f))
+        headerRow.addView(overlayButton("FERMER") { removeOverlay() }, LinearLayout.LayoutParams(dp(92), dp(44)))
+        panel.addView(headerRow)
         statusView = TextView(this).apply {
-            text = statusText; textSize = 12f; setTextColor(Color.DKGRAY)
-            setPadding(0, 8, 0, 8)
+            text = statusText
+            textSize = 12f
+            setTextColor(Color.rgb(194, 205, 224))
+            setPadding(dp(5), dp(5), dp(5), dp(12))
         }
         panel.addView(statusView)
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(overlayButton("PAUSE") { pauseBot("Pause manuelle") }, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(overlayButton("REPRENDRE") { resumeBot() }, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(overlayButton("ARRÊTER") { stopBot("Arrêté") }, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(overlayButton("FERMER") { removeOverlay() }, LinearLayout.LayoutParams(0, -2, 0.55f))
-        panel.addView(controls)
-        val panelWidth = (resources.displayMetrics.widthPixels * 0.88f).toInt()
+        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowOne.addView(overlayButton("REDÉMARRER") { restartBot() }, overlayButtonParams())
+        rowOne.addView(overlayButton("PAUSE") { pauseBot("Pause manuelle") }, overlayButtonParams())
+        panel.addView(rowOne)
+        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowTwo.addView(overlayButton("REPRENDRE") { resumeBot() }, overlayButtonParams())
+        rowTwo.addView(overlayButton("ARRÊTER") { stopBot("Arrêté") }, overlayButtonParams())
+        panel.addView(rowTwo)
+        val panelWidth = (resources.displayMetrics.widthPixels * 0.90f).toInt()
         val params = WindowManager.LayoutParams(
-            panelWidth,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            panelWidth, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = ((resources.displayMetrics.widthPixels - panelWidth) / 2).coerceAtLeast(0)
-            y = 90
+            y = dp(90)
         }
-
-        // Faire glisser le panneau en touchant son en-tête.
         header.setOnTouchListener(object : View.OnTouchListener {
             private var downRawX = 0f
             private var downRawY = 0f
             private var startX = 0
             private var startY = 0
-
             override fun onTouch(view: View, event: MotionEvent): Boolean {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        startX = params.x
-                        startY = params.y
+                        downRawX = event.rawX; downRawY = event.rawY
+                        startX = params.x; startY = params.y
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = startX + (event.rawX - downRawX).toInt()
+                        params.x = (startX + (event.rawX - downRawX).toInt()).coerceIn(0, (resources.displayMetrics.widthPixels - panelWidth).coerceAtLeast(0))
                         params.y = (startY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
                         runCatching { windowManager?.updateViewLayout(panel, params) }
                         return true
@@ -354,12 +393,25 @@ class BotAccessibilityService : AccessibilityService() {
         runCatching { windowManager?.addView(panel, params); overlay = panel }
     }
 
+    private fun overlayButtonParams() = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+        setMargins(dp(3), dp(3), dp(3), dp(3))
+    }
+
+    private fun rounded(color: Int, radius: Int, strokeColor: Int, strokeWidth: Int) =
+        GradientDrawable().apply {
+            setColor(color); cornerRadius = radius.toFloat(); setStroke(strokeWidth, strokeColor)
+        }
+
     private fun overlayButton(label: String, click: () -> Unit): Button =
         Button(this).apply {
-            text = label; textSize = 10f; isAllCaps = false
-            setTextColor(Color.rgb(55, 43, 83))
+            text = label; textSize = 11f; isAllCaps = false
+            minHeight = dp(48); setPadding(dp(4), 0, dp(4), 0)
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(42, 55, 78), dp(12), Color.rgb(83, 101, 133), dp(1))
             setOnClickListener { click() }
         }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun updateStatus(value: String) {
         statusText = value
