@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         root.addView(add, matchWrap())
         space(16)
 
-        val start = button("▶  DÉMARRER LE BOT", Color.rgb(105, 72, 190))
+        val start = button("DÉMARRER LE BOT", Color.rgb(105, 72, 190))
         start.setOnClickListener {
             save()
             if (scenario.actions.isEmpty()) {
@@ -116,7 +116,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(start, matchWrap())
-        val stop = button("■  ARRÊTER LE BOT", Color.rgb(125, 48, 58))
+        val stop = button("ARRÊTER LE BOT", Color.rgb(125, 48, 58))
         stop.setOnClickListener { sendBotCommand(BotAccessibilityService.ACTION_STOP) }
         root.addView(stop, matchWrap())
         text("Sécurité : si aucun texte principal ou aucune condition n'est trouvé pendant 10 secondes, le bot se met en pause sans cliquer.", 12, Color.rgb(255, 190, 110))
