@@ -113,6 +113,13 @@ class BotAccessibilityService : AccessibilityService() {
                 handleNoMatch("Écran inaccessible")
                 return
             }
+            val activePackage = root.packageName?.toString().orEmpty()
+            if (!activePackage.contains("chrome", ignoreCase = true) &&
+                !activePackage.contains("quetta", ignoreCase = true)) {
+                updateStatus("En attente de Chrome ou Quetta")
+                handler.postDelayed(this, 700L)
+                return
+            }
 
             if (waitingForTrigger) {
                 val trigger = findTextNode(root, scenario.restartTrigger)
