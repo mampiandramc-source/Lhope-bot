@@ -37,6 +37,13 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(diagnosticReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(diagnosticReceiver, filter)
         buildScreen()
+        if (intent?.action == BotAccessibilityService.ACTION_OPEN_DIAGNOSTIC) showDiagnostic()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.action == BotAccessibilityService.ACTION_OPEN_DIAGNOSTIC) showDiagnostic()
     }
 
     private fun buildScreen() {
