@@ -191,7 +191,7 @@ class MainActivity : Activity() {
             textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         }
         card.addView(heading)
-        textInto(card, "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
+        textInto(card, if (action.actionType == "BACK") "Type : RETOUR ANDROID" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -226,22 +226,61 @@ class MainActivity : Activity() {
         return wrapper
     }
 
+
     private fun editAction(existing: BotAction?, index: Int) {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
-        val title = field("Nom de l'action", existing?.title ?: "Action ${scenario.actions.size + 1}")
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+        }
+        val typeLabel = TextView(this).apply {
+            text = "TYPE D'ACTION"
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+        }
+        panel.addView(typeLabel)
+        val type = Spinner(this)
+        val choices = listOf("Rechercher un texte", "Retour Android")
+        type.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, choices)
+        type.setSelection(if (existing?.actionType == "BACK") 1 else 0)
+        panel.addView(type, matchWrap())
+
+        val title = field("Nom de l'action", existing?.title ?: ("Action " + (scenario.actions.size + 1)))
         val find = field("Texte principal à rechercher", existing?.findText ?: "")
         val click = field("Texte à cliquer (vide = texte trouvé)", existing?.clickText ?: "")
         val next = field("Action suivante (0 = automatique)", (existing?.nextActionNumber ?: 0).toString(), true)
         listOf(title, find, click, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
+
+        fun updateTypeFields() {
+            val back = type.selectedItemPosition == 1
+            find.visibility = if (back) View.GONE else View.VISIBLE
+            click.visibility = if (back) View.GONE else View.VISIBLE
+        }
+        type.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateTypeFields()
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        updateTypeFields()
+
         AlertDialog.Builder(this).setTitle(if (existing == null) "Nouvelle action" else "Modifier l'action")
             .setView(panel).setNegativeButton("Annuler", null)
             .setPositiveButton("Enregistrer") { _, _ ->
-                if (find.text.toString().isBlank()) { toast("Le texte à rechercher est obligatoire."); return@setPositiveButton }
-                val action = BotAction(title.text.toString().ifBlank { "Action" }, find.text.toString().trim(),
-                    click.text.toString().trim(), existing?.conditions ?: emptyList(), next.text.toString().toIntOrNull() ?: 0)
+                val actionType = if (type.selectedItemPosition == 1) "BACK" else "TEXT"
+                if (actionType == "TEXT" && find.text.toString().isBlank()) {
+                    toast("Indique le texte à rechercher.")
+                    return@setPositiveButton
+                }
+                val action = BotAction(
+                    title.text.toString().ifBlank { if (actionType == "BACK") "Retour vers Quetta" else "Action" },
+                    find.text.toString().trim(),
+                    click.text.toString().trim(),
+                    existing?.conditions ?: emptyList(),
+                    next.text.toString().toIntOrNull() ?: 0,
+                    actionType
+                )
                 val updated = scenario.actions.toMutableList()
                 if (index >= 0) updated[index] = action else updated.add(action)
-                scenario = scenario.copy(actions = updated); refresh()
+                scenario = scenario.copy(actions = updated)
+                refresh()
             }.show()
     }
 
