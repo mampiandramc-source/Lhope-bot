@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Lhope Bot</string>
+    <string name="accessibility_description">Lit les textes visibles pour exécuter les scénarios configurés par l'utilisateur.</string>
+</resources>

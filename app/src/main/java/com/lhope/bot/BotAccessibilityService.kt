@@ -1,0 +1,288 @@
+package com.lhope.bot
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+class BotAccessibilityService : AccessibilityService() {
+    companion object {
+        const val ACTION_START = "com.lhope.bot.START"
+        const val ACTION_PAUSE = "com.lhope.bot.PAUSE"
+        const val ACTION_RESUME = "com.lhope.bot.RESUME"
+        const val ACTION_STOP = "com.lhope.bot.STOP"
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var scenario = BotScenario()
+    private var currentIndex = 0
+    private var running = false
+    private var paused = false
+    private var waitingForTrigger = false
+    private var missingSince = 0L
+    private var statusText = "En attente"
+    private var windowManager: WindowManager? = null
+    private var overlay: View? = null
+    private var statusView: TextView? = null
+    private var receiverRegistered = false
+
+    private val commandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_START -> startBot()
+                ACTION_PAUSE -> pauseBot("Pause manuelle")
+                ACTION_RESUME -> resumeBot()
+                ACTION_STOP -> stopBot("Arrêté")
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val filter = IntentFilter().apply {
+            addAction(ACTION_START); addAction(ACTION_PAUSE); addAction(ACTION_RESUME); addAction(ACTION_STOP)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(commandReceiver, filter)
+        receiverRegistered = true
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        updateStatus("Service prêt")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Les changements d'écran sont lus par le moteur au prochain cycle.
+    }
+
+    override fun onInterrupt() { pauseBot("Service interrompu") }
+
+    private fun startBot() {
+        scenario = ScenarioStore.load(this)
+        if (scenario.actions.isEmpty()) { updateStatus("Ajoute une action dans l'application"); return }
+        currentIndex = 0; running = true; paused = false; waitingForTrigger = false; missingSince = 0L
+        showOverlay()
+        updateStatus("Bot actif • action 1/${scenario.actions.size}")
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
+    private fun pauseBot(reason: String) {
+        paused = true; running = false
+        handler.removeCallbacks(tick)
+        updateStatus("EN PAUSE • $reason")
+        showOverlay()
+    }
+
+    private fun resumeBot() {
+        if (scenario.actions.isEmpty()) scenario = ScenarioStore.load(this)
+        if (scenario.actions.isEmpty()) { updateStatus("Aucun scénario"); return }
+        running = true; paused = false; missingSince = 0L
+        updateStatus("Reprise • action ${currentIndex + 1}")
+        handler.removeCallbacks(tick); handler.post(tick)
+    }
+
+    private fun stopBot(reason: String) {
+        running = false; paused = false; waitingForTrigger = false
+        handler.removeCallbacks(tick)
+        updateStatus(reason)
+        removeOverlay()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!running || paused) return
+            val root = rootInActiveWindow
+            if (root == null) {
+                handleNoMatch("Écran inaccessible")
+                return
+            }
+
+            if (waitingForTrigger) {
+                val trigger = findTextNode(root, scenario.restartTrigger)
+                if (trigger != null) {
+                    waitingForTrigger = false
+                    currentIndex = 0
+                    missingSince = 0L
+                    updateStatus("Déclencheur détecté • nouvelle boucle")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else {
+                    updateStatus("En attente du déclencheur : ${scenario.restartTrigger}")
+                    handler.postDelayed(this, 700L)
+                }
+                return
+            }
+
+            if (currentIndex !in scenario.actions.indices) {
+                finishSequence()
+                return
+            }
+
+            val action = scenario.actions[currentIndex]
+            val primary = findTextNode(root, action.findText)
+            if (primary != null) {
+                val target = if (action.clickText.isBlank()) primary else findTextNode(root, action.clickText) ?: primary
+                if (clickNode(target)) {
+                    missingSince = 0L
+                    val next = action.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
+                    currentIndex = next
+                    updateStatus("Cliqué • ${action.title}")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else handleNoMatch("Texte trouvé mais non cliquable : ${action.findText}")
+                return
+            }
+
+            val condition = action.conditions.firstOrNull { findTextNode(root, it.whenText) != null }
+            if (condition != null) {
+                val match = findTextNode(root, condition.whenText)
+                val target = if (condition.clickText.isBlank()) match else findTextNode(root, condition.clickText) ?: match
+                if (target != null && clickNode(target)) {
+                    missingSince = 0L
+                    currentIndex = condition.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
+                    updateStatus("Condition détectée • ${condition.whenText}")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else handleNoMatch("Condition trouvée mais clic impossible")
+                return
+            }
+
+            handleNoMatch("Introuvable : ${action.findText} (et aucune condition)")
+        }
+    }
+
+    private fun finishSequence() {
+        if (scenario.loopEnabled && scenario.restartTrigger.isNotBlank()) {
+            waitingForTrigger = true
+            updateStatus("Séquence terminée • attente de « ${scenario.restartTrigger} »")
+            handler.postDelayed(tick, 700L)
+        } else {
+            running = false
+            updateStatus("Séquence terminée")
+        }
+    }
+
+    private fun handleNoMatch(reason: String) {
+        val now = System.currentTimeMillis()
+        if (missingSince == 0L) missingSince = now
+        val elapsed = now - missingSince
+        if (elapsed >= scenario.searchTimeoutMs) {
+            pauseBot(reason)
+        } else {
+            updateStatus("Recherche… ${reason} • ${((scenario.searchTimeoutMs - elapsed) / 1000L).coerceAtLeast(0)} s")
+            handler.postDelayed(tick, 500L)
+        }
+    }
+
+    private fun findTextNode(root: AccessibilityNodeInfo, wanted: String): AccessibilityNodeInfo? {
+        if (wanted.isBlank()) return null
+        val needle = wanted.trim().lowercase()
+        fun walk(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+            if (depth > 35) return null
+            val text = node.text?.toString().orEmpty().lowercase()
+            val desc = node.contentDescription?.toString().orEmpty().lowercase()
+            if (text.contains(needle) || desc.contains(needle)) return clickableAncestor(node) ?: node
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                val found = walk(child, depth + 1)
+                if (found != null) return found
+            }
+            return null
+        }
+        return walk(root, 0)
+    }
+
+    private fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        repeat(8) {
+            if (current == null) return null
+            if (current!!.isClickable || current!!.isFocusable) return current
+            current = current!!.parent
+        }
+        return null
+    }
+
+    private fun clickNode(node: AccessibilityNodeInfo): Boolean {
+        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty) return false
+        val path = Path().apply { moveTo(bounds.centerX().toFloat(), bounds.centerY().toFloat()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    private fun showOverlay() {
+        if (overlay != null || windowManager == null) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 12)
+            setBackgroundColor(Color.rgb(247, 246, 252))
+        }
+        val header = TextView(this).apply {
+            text = "◆ LHOPE BOT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(77, 45, 135))
+        }
+        panel.addView(header)
+        statusView = TextView(this).apply {
+            text = statusText; textSize = 12f; setTextColor(Color.DKGRAY)
+            setPadding(0, 8, 0, 8)
+        }
+        panel.addView(statusView)
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(overlayButton("PAUSE") { pauseBot("Pause manuelle") }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(overlayButton("REPRENDRE") { resumeBot() }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(overlayButton("STOP") { stopBot("Arrêté") }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(overlayButton("×") { removeOverlay() }, LinearLayout.LayoutParams(0, -2, 0.55f))
+        panel.addView(controls)
+        val params = WindowManager.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 90 }
+        runCatching { windowManager?.addView(panel, params); overlay = panel }
+    }
+
+    private fun overlayButton(label: String, click: () -> Unit): Button =
+        Button(this).apply {
+            text = label; textSize = 10f; isAllCaps = false
+            setTextColor(Color.rgb(55, 43, 83))
+            setOnClickListener { click() }
+        }
+
+    private fun updateStatus(value: String) {
+        statusText = value
+        statusView?.text = value
+    }
+
+    private fun removeOverlay() {
+        val view = overlay ?: return
+        runCatching { windowManager?.removeView(view) }
+        overlay = null; statusView = null
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        if (receiverRegistered) runCatching { unregisterReceiver(commandReceiver) }
+        removeOverlay()
+        super.onDestroy()
+    }
+}
