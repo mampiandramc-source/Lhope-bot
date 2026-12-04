@@ -3,6 +3,9 @@ package com.lhope.bot
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -17,10 +20,22 @@ import android.text.InputType
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private var scenario = BotScenario()
+    private var diagnosticDialog: AlertDialog? = null
+    private var diagnosticText: TextView? = null
+    private val diagnosticReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == BotAccessibilityService.ACTION_SCAN_RESULT) {
+                diagnosticText?.text = intent.getStringExtra("report") ?: "Aucun résultat."
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scenario = ScenarioStore.load(this)
+        val filter = IntentFilter(BotAccessibilityService.ACTION_SCAN_RESULT)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(diagnosticReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(diagnosticReceiver, filter)
         buildScreen()
     }
 
@@ -37,6 +52,12 @@ class MainActivity : Activity() {
         text("LHOPE BOT", 25, Color.WHITE, true)
         text("Automatisation intelligente • Chrome & Quetta", 13, Color.LTGRAY)
         space(16)
+
+        val diagnostic = button("VOIR CE QUE LE BOT VOIT", Color.rgb(30, 119, 135))
+        diagnostic.setOnClickListener { showDiagnostic() }
+        root.addView(diagnostic, matchWrap())
+        text("Analyse les textes, descriptions et éléments cliquables visibles pour Android.", 12, Color.LTGRAY)
+        space(10)
 
         val access = button("1. Activer l'accès à l'écran")
         access.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -120,6 +141,43 @@ class MainActivity : Activity() {
         stop.setOnClickListener { sendBotCommand(BotAccessibilityService.ACTION_STOP) }
         root.addView(stop, matchWrap())
         text("Sécurité : si aucun texte principal ou aucune condition n'est trouvé pendant 10 secondes, le bot se met en pause sans cliquer.", 12, Color.rgb(255, 190, 110))
+    }
+
+
+    private fun showDiagnostic() {
+        val content = TextView(this).apply {
+            text = "Analyse de l'écran en cours…\n\nAssure-toi que Quetta ou Chrome est ouvert et que l'accès Accessibilité de LHope Bot est activé."
+            textSize = 14f
+            setTextColor(Color.rgb(225, 230, 240))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        diagnosticText = content
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(13, 18, 31))
+            addView(content)
+        }
+        diagnosticDialog = AlertDialog.Builder(this)
+            .setTitle("DIAGNOSTIC DE L'ÉCRAN")
+            .setView(scroll)
+            .setPositiveButton("FERMER", null)
+            .setNeutralButton("ANALYSER À NOUVEAU") { _, _ ->
+                content.text = "Nouvelle analyse en cours…"
+                sendBotCommand(BotAccessibilityService.ACTION_SCAN)
+            }
+            .create()
+        diagnosticDialog?.show()
+        diagnosticDialog?.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
+        sendBotCommand(BotAccessibilityService.ACTION_SCAN)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(diagnosticReceiver) }
+        diagnosticDialog = null
+        diagnosticText = null
+        super.onDestroy()
     }
 
     private fun actionCard(index: Int, action: BotAction): View {
