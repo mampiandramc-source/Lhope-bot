@@ -244,7 +244,7 @@ class BotAccessibilityService : AccessibilityService() {
             setBackgroundColor(Color.rgb(247, 246, 252))
         }
         val header = TextView(this).apply {
-            text = "◆ LHOPE BOT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            text = "LHOPE BOT"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(77, 45, 135))
         }
         panel.addView(header)
@@ -256,8 +256,8 @@ class BotAccessibilityService : AccessibilityService() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.addView(overlayButton("PAUSE") { pauseBot("Pause manuelle") }, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(overlayButton("REPRENDRE") { resumeBot() }, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(overlayButton("STOP") { stopBot("Arrêté") }, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(overlayButton("×") { removeOverlay() }, LinearLayout.LayoutParams(0, -2, 0.55f))
+        controls.addView(overlayButton("ARRÊTER") { stopBot("Arrêté") }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(overlayButton("FERMER") { removeOverlay() }, LinearLayout.LayoutParams(0, -2, 0.55f))
         panel.addView(controls)
         val panelWidth = (resources.displayMetrics.widthPixels * 0.88f).toInt()
         val params = WindowManager.LayoutParams(
