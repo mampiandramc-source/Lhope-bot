@@ -52,6 +52,11 @@ class BotAccessibilityService : AccessibilityService() {
     private var quotaView: TextView? = null
     private var quotaCount = 0
     private var quotaTarget = 16
+    private var pendingVerificationText = ""
+    private var pendingVerificationDeadline = 0L
+    private var pendingVerificationNextIndex = 0
+    private var pendingVerificationCountsQuota = false
+    private var pendingVerificationTitle = ""
     private var receiverRegistered = false
 
     private val commandReceiver = object : BroadcastReceiver() {
@@ -140,6 +145,7 @@ class BotAccessibilityService : AccessibilityService() {
         if (scenario.actions.isEmpty()) { updateStatus("Ajoute une action dans l'application"); return }
         currentIndex = 0; running = true; paused = false; waitingForTrigger = false; missingSince = 0L
         quotaCount = 0
+        clearPendingVerification()
         quotaTarget = kotlin.random.Random.nextInt(16, 23)
         updateQuotaDisplay()
         showOverlay()
@@ -168,6 +174,7 @@ class BotAccessibilityService : AccessibilityService() {
         waitingForTrigger = false
         missingSince = 0L
         quotaCount = 0
+        clearPendingVerification()
         quotaTarget = kotlin.random.Random.nextInt(16, 23)
         updateQuotaDisplay()
         showOverlay()
@@ -212,6 +219,26 @@ class BotAccessibilityService : AccessibilityService() {
                 return
             }
             val activePackage = root.packageName?.toString().orEmpty()
+            if (pendingVerificationText.isNotBlank()) {
+                if (findTextNode(root, pendingVerificationText) != null) {
+                    val verifiedText = pendingVerificationText
+                    val verifiedTitle = pendingVerificationTitle
+                    val countThis = pendingVerificationCountsQuota
+                    currentIndex = pendingVerificationNextIndex
+                    clearPendingVerification()
+                    if (countThis && recordQuotaTask()) return
+                    updateStatus("Tâche vérifiée • $verifiedTitle")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else if (System.currentTimeMillis() >= pendingVerificationDeadline) {
+                    val expected = pendingVerificationText
+                    clearPendingVerification()
+                    pauseBot("Vérification non trouvée : $expected")
+                } else {
+                    updateStatus("Vérification en attente : $pendingVerificationText")
+                    handler.postDelayed(this, 500L)
+                }
+                return
+            }
             // Le bot suit l'application actuellement au premier plan, y compris Instagram Lite.
             // Les actions restent limitées aux textes explicitement configurés par l'utilisateur.
 
@@ -243,21 +270,28 @@ class BotAccessibilityService : AccessibilityService() {
                 if (clickNode(target)) {
                     missingSince = 0L
                     val next = action.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
-                    currentIndex = next
                     val quotaKeyword = scenario.quotaKeyword.trim()
-                    val matchesQuotaKeyword = quotaKeyword.isNotBlank() &&
-                        (action.findText.contains(quotaKeyword, ignoreCase = true) ||
-                            action.clickText.contains(quotaKeyword, ignoreCase = true))
-                    if (action.countsTowardQuota || matchesQuotaKeyword) {
-                        quotaCount++
-                        updateQuotaDisplay()
-                        if (quotaCount >= quotaTarget) {
-                            pauseBot("Quota atteinte • $quotaCount/$quotaTarget clics")
-                            return
-                        }
+                    val quotaEvidence = listOf(
+                        action.title, action.findText, action.clickText,
+                        primary.text?.toString().orEmpty(), primary.contentDescription?.toString().orEmpty(),
+                        target.text?.toString().orEmpty(), target.contentDescription?.toString().orEmpty()
+                    ).joinToString(" ")
+                    val countsThisTask = action.countsTowardQuota ||
+                        (quotaKeyword.isNotBlank() && quotaEvidence.contains(quotaKeyword, ignoreCase = true))
+                    if (action.verifyText.isNotBlank()) {
+                        pendingVerificationText = action.verifyText.trim()
+                        pendingVerificationDeadline = System.currentTimeMillis() + scenario.searchTimeoutMs
+                        pendingVerificationNextIndex = next
+                        pendingVerificationCountsQuota = countsThisTask
+                        pendingVerificationTitle = action.title
+                        updateStatus("Clic effectué • vérification : ${action.verifyText}")
+                        handler.postDelayed(this, 500L)
+                    } else {
+                        currentIndex = next
+                        if (countsThisTask && recordQuotaTask()) return
+                        updateStatus("Cliqué • ${action.title}")
+                        handler.postDelayed(this, scenario.delayMs)
                     }
-                    updateStatus("Cliqué • ${action.title}")
-                    handler.postDelayed(this, scenario.delayMs)
                 } else handleNoMatch("Texte trouvé mais non cliquable : ${action.findText}")
                 return
             }
@@ -299,6 +333,24 @@ class BotAccessibilityService : AccessibilityService() {
             } catch (_: Exception) {
                 false
             }
+        }
+        return false
+    }
+
+    private fun clearPendingVerification() {
+        pendingVerificationText = ""
+        pendingVerificationDeadline = 0L
+        pendingVerificationNextIndex = 0
+        pendingVerificationCountsQuota = false
+        pendingVerificationTitle = ""
+    }
+
+    private fun recordQuotaTask(): Boolean {
+        quotaCount++
+        updateQuotaDisplay()
+        if (quotaCount >= quotaTarget) {
+            pauseBot("Quota atteinte • $quotaCount/$quotaTarget tâches")
+            return true
         }
         return false
     }
