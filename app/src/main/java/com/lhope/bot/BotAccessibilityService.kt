@@ -244,7 +244,11 @@ class BotAccessibilityService : AccessibilityService() {
                     missingSince = 0L
                     val next = action.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
                     currentIndex = next
-                    if (action.countsTowardQuota) {
+                    val quotaKeyword = scenario.quotaKeyword.trim()
+                    val matchesQuotaKeyword = quotaKeyword.isNotBlank() &&
+                        (action.findText.contains(quotaKeyword, ignoreCase = true) ||
+                            action.clickText.contains(quotaKeyword, ignoreCase = true))
+                    if (action.countsTowardQuota || matchesQuotaKeyword) {
                         quotaCount++
                         updateQuotaDisplay()
                         if (quotaCount >= quotaTarget) {
