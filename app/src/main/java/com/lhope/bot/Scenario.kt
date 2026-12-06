@@ -50,7 +50,11 @@ object ScenarioStore {
                     conditions,
                     item.optInt("nextActionNumber"),
                     item.optString("actionType", "TEXT"),
-                    item.optBoolean("countsTowardQuota", false)
+                    item.optBoolean(
+                        "countsTowardQuota",
+                        item.optString("findText").contains("zeze", ignoreCase = true) ||
+                            item.optString("title").contains("zeze", ignoreCase = true)
+                    )
                 )
             }
             BotScenario(
