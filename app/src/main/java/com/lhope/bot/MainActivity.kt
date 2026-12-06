@@ -102,19 +102,8 @@ class MainActivity : Activity() {
         root.addView(trigger, matchWrap())
         trigger.addTextChangedListener(SimpleTextWatcher { scenario = scenario.copy(restartTrigger = it); save() })
         space(10)
-        text("Délai avant le premier geste de la boucle (ms)", 12, Color.LTGRAY)
-        val loopDelay = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            setText(scenario.loopRestartDelayMs.toString())
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.rgb(29, 37, 55))
-        }
-        root.addView(loopDelay, matchWrap())
-        loopDelay.addTextChangedListener(SimpleTextWatcher {
-            scenario = scenario.copy(loopRestartDelayMs = (it.toLongOrNull() ?: 3000L).coerceIn(0L, 120000L)); save()
-        })
-        text("Ce délai commence après la détection du mot déclencheur.", 11, Color.LTGRAY)
+        text("Délai aléatoire avant le premier geste de la boucle", 12, Color.LTGRAY, true)
+        text("Automatique : entre 17 et 25 secondes après la détection du mot déclencheur. Une nouvelle durée est tirée à chaque cycle.", 12, Color.rgb(190, 200, 220))
 
 
         space(10)
