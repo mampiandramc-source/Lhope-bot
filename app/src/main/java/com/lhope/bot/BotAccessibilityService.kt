@@ -212,8 +212,9 @@ class BotAccessibilityService : AccessibilityService() {
                     waitingForTrigger = false
                     currentIndex = 0
                     missingSince = 0L
-                    updateStatus("Déclencheur détecté • reprise dans ${scenario.loopRestartDelayMs} ms")
-                    handler.postDelayed(this, scenario.loopRestartDelayMs)
+                    val randomLoopDelay = kotlin.random.Random.nextLong(17_000L, 25_001L)
+                    updateStatus("Nouvelle boucle dans ${"%.1f".format(randomLoopDelay / 1000.0)} s")
+                    handler.postDelayed(this, randomLoopDelay)
                 } else {
                     updateStatus("En attente du déclencheur : ${scenario.restartTrigger}")
                     handler.postDelayed(this, 700L)
