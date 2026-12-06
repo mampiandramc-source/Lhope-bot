@@ -203,6 +203,7 @@ class MainActivity : Activity() {
         }
         card.addView(heading)
         textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : OUVRIR QUETTA" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
+        if (action.countsTowardQuota) textInto(card, "✓ COMPTE DANS LA QUOTA ZEZE", 12, Color.rgb(255, 205, 115))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -260,11 +261,27 @@ class MainActivity : Activity() {
         val click = field("Texte à cliquer (vide = texte trouvé)", existing?.clickText ?: "")
         val next = field("Action suivante (0 = automatique)", (existing?.nextActionNumber ?: 0).toString(), true)
         listOf(title, find, click, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
+        val countQuota = CheckBox(this).apply {
+            text = "Compter ce clic dans la quota Zeze"
+            setTextColor(Color.DKGRAY)
+            isChecked = existing?.countsTowardQuota
+                ?: (find.text.toString().contains("zeze", ignoreCase = true) ||
+                    title.text.toString().contains("zeze", ignoreCase = true))
+        }
+        panel.addView(countQuota, matchWrap())
+        val quotaHint = TextView(this).apply {
+            text = "Coche cette case sur l'action qui clique réellement sur Zeze."
+            textSize = 11f
+            setTextColor(Color.GRAY)
+        }
+        panel.addView(quotaHint, matchWrap())
 
         fun updateTypeFields() {
             val openQuetta = type.selectedItemPosition == 1
             find.visibility = if (openQuetta) View.GONE else View.VISIBLE
             click.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            countQuota.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            quotaHint.visibility = if (openQuetta) View.GONE else View.VISIBLE
         }
         type.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateTypeFields()
@@ -286,7 +303,8 @@ class MainActivity : Activity() {
                     click.text.toString().trim(),
                     existing?.conditions ?: emptyList(),
                     next.text.toString().toIntOrNull() ?: 0,
-                    actionType
+                    actionType,
+                    countQuota.isChecked
                 )
                 val updated = scenario.actions.toMutableList()
                 if (index >= 0) updated[index] = action else updated.add(action)
