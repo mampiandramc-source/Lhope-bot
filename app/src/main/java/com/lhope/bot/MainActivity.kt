@@ -107,6 +107,21 @@ class MainActivity : Activity() {
 
 
         space(10)
+        text("Mot-clé associé à la quota", 12, Color.LTGRAY)
+        val quotaKeyword = EditText(this).apply {
+            setSingleLine()
+            hint = "Ex. : élément à valider"
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            setText(scenario.quotaKeyword)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(29, 37, 55))
+        }
+        root.addView(quotaKeyword, matchWrap())
+        quotaKeyword.addTextChangedListener(SimpleTextWatcher {
+            scenario = scenario.copy(quotaKeyword = it); save()
+        })
+
+        space(10)
         text("Délai après chaque clic (ms)", 12, Color.LTGRAY)
         val delay = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -203,7 +218,7 @@ class MainActivity : Activity() {
         }
         card.addView(heading)
         textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : OUVRIR QUETTA" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
-        if (action.countsTowardQuota) textInto(card, "✓ COMPTE DANS LA QUOTA ZEZE", 12, Color.rgb(255, 205, 115))
+        if (action.countsTowardQuota) textInto(card, "✓ COMPTE DANS LA QUOTA", 12, Color.rgb(255, 205, 115))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -262,15 +277,13 @@ class MainActivity : Activity() {
         val next = field("Action suivante (0 = automatique)", (existing?.nextActionNumber ?: 0).toString(), true)
         listOf(title, find, click, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
         val countQuota = CheckBox(this).apply {
-            text = "Compter ce clic dans la quota Zeze"
+            text = "Compter ce clic dans la quota"
             setTextColor(Color.DKGRAY)
-            isChecked = existing?.countsTowardQuota
-                ?: (find.text.toString().contains("zeze", ignoreCase = true) ||
-                    title.text.toString().contains("zeze", ignoreCase = true))
+            isChecked = existing?.countsTowardQuota ?: false
         }
         panel.addView(countQuota, matchWrap())
         val quotaHint = TextView(this).apply {
-            text = "Coche cette case sur l'action qui clique réellement sur Zeze."
+            text = "Coche cette case sur l'action qui clique sur l'élément à comptabiliser."
             textSize = 11f
             setTextColor(Color.GRAY)
         }
