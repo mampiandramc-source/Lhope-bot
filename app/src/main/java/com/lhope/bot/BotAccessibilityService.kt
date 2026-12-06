@@ -141,6 +141,7 @@ class BotAccessibilityService : AccessibilityService() {
         currentIndex = 0; running = true; paused = false; waitingForTrigger = false; missingSince = 0L
         quotaCount = 0
         quotaTarget = kotlin.random.Random.nextInt(16, 23)
+        updateQuotaDisplay()
         showOverlay()
         updateStatus("Bot actif • action 1/${scenario.actions.size}")
         handler.removeCallbacks(tick)
@@ -168,6 +169,7 @@ class BotAccessibilityService : AccessibilityService() {
         missingSince = 0L
         quotaCount = 0
         quotaTarget = kotlin.random.Random.nextInt(16, 23)
+        updateQuotaDisplay()
         showOverlay()
         updateStatus("Redémarrage • étape 1/${scenario.actions.size}")
         handler.removeCallbacks(tick)
