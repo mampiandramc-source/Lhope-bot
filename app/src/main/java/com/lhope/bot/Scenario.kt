@@ -24,7 +24,8 @@ data class BotScenario(
     val loopEnabled: Boolean = false,
     val restartTrigger: String = "",
     val delayMs: Long = 1200L,
-    val searchTimeoutMs: Long = 10000L
+    val searchTimeoutMs: Long = 10000L,
+    val quotaKeyword: String = "cible"
 )
 
 object ScenarioStore {
@@ -62,7 +63,8 @@ object ScenarioStore {
                 root.optBoolean("loopEnabled"),
                 root.optString("restartTrigger"),
                 root.optLong("delayMs", 1200L),
-                root.optLong("searchTimeoutMs", 10000L)
+                root.optLong("searchTimeoutMs", 10000L),
+                root.optString("quotaKeyword", "cible")
             )
         }.getOrDefault(BotScenario())
     }
@@ -73,6 +75,7 @@ object ScenarioStore {
         root.put("restartTrigger", scenario.restartTrigger)
         root.put("delayMs", scenario.delayMs)
         root.put("searchTimeoutMs", scenario.searchTimeoutMs)
+        root.put("quotaKeyword", scenario.quotaKeyword)
         val actions = JSONArray()
         scenario.actions.forEach { action ->
             val item = JSONObject()
