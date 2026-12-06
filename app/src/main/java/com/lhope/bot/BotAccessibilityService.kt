@@ -268,9 +268,17 @@ class BotAccessibilityService : AccessibilityService() {
                 val target = if (condition.clickText.isBlank()) match else findTextNode(root, condition.clickText) ?: match
                 if (target != null && clickNode(target)) {
                     missingSince = 0L
-                    currentIndex = condition.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
-                    updateStatus("Condition détectée • ${condition.whenText}")
-                    handler.postDelayed(this, scenario.delayMs)
+                    if (condition.nextActionNumber == -1 && scenario.loopEnabled) {
+                        currentIndex = 0
+                        waitingForTrigger = false
+                        missingSince = 0L
+                        updateStatus("Places prises • tâche suivante • reprise immédiate")
+                        handler.post(this)
+                    } else {
+                        currentIndex = condition.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
+                        updateStatus("Condition détectée • ${condition.whenText}")
+                        handler.postDelayed(this, scenario.delayMs)
+                    }
                 } else handleNoMatch("Condition trouvée mais clic impossible")
                 return
             }
