@@ -186,14 +186,14 @@ class BotAccessibilityService : AccessibilityService() {
         override fun run() {
             if (!running || paused) return
             val pendingAction = scenario.actions.getOrNull(currentIndex)
-            if (pendingAction?.actionType == "BACK") {
-                if (performGlobalAction(GLOBAL_ACTION_BACK)) {
+            if (pendingAction?.actionType == "QUETTA" || pendingAction?.actionType == "BACK") {
+                if (openQuetta()) {
                     missingSince = 0L
                     currentIndex++
-                    updateStatus("Retour Android • ${pendingAction.title}")
+                    updateStatus("Quetta au premier plan • ${pendingAction.title}")
                     handler.postDelayed(this, scenario.delayMs)
                 } else {
-                    pauseBot("Impossible d'effectuer le retour Android")
+                    pauseBot("Quetta introuvable • vérifie son installation")
                 }
                 return
             }
@@ -212,8 +212,8 @@ class BotAccessibilityService : AccessibilityService() {
                     waitingForTrigger = false
                     currentIndex = 0
                     missingSince = 0L
-                    updateStatus("Déclencheur détecté • nouvelle boucle")
-                    handler.postDelayed(this, scenario.delayMs)
+                    updateStatus("Déclencheur détecté • reprise dans ${scenario.loopRestartDelayMs} ms")
+                    handler.postDelayed(this, scenario.loopRestartDelayMs)
                 } else {
                     updateStatus("En attente du déclencheur : ${scenario.restartTrigger}")
                     handler.postDelayed(this, 700L)
@@ -255,6 +255,21 @@ class BotAccessibilityService : AccessibilityService() {
 
             handleNoMatch("Introuvable : ${action.findText} (et aucune condition)")
         }
+    }
+
+    private fun openQuetta(): Boolean {
+        val packageNames = listOf("net.quetta.browser", "net.quetta.browser.official")
+        for (packageName in packageNames) {
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            return try {
+                startActivity(launchIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return false
     }
 
     private fun finishSequence() {
