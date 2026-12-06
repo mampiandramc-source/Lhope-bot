@@ -268,7 +268,8 @@ class BotAccessibilityService : AccessibilityService() {
                 val target = if (condition.clickText.isBlank()) match else findTextNode(root, condition.clickText) ?: match
                 if (target != null && clickNode(target)) {
                     missingSince = 0L
-                    if (condition.nextActionNumber == -1 && scenario.loopEnabled) {
+                    val fullCapacity = condition.whenText.contains("places sont prises", ignoreCase = true) || condition.whenText.contains("toutes les places", ignoreCase = true)
+                    if ((condition.nextActionNumber == -1 || fullCapacity) && scenario.loopEnabled) {
                         currentIndex = 0
                         waitingForTrigger = false
                         missingSince = 0L
