@@ -219,6 +219,7 @@ class MainActivity : Activity() {
         card.addView(heading)
         textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : OUVRIR QUETTA" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
         if (action.countsTowardQuota) textInto(card, "✓ COMPTE DANS LA QUOTA", 12, Color.rgb(255, 205, 115))
+        if (action.verifyText.isNotBlank()) textInto(card, "Vérification après clic : ${action.verifyText}", 12, Color.rgb(120, 210, 190))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -274,8 +275,14 @@ class MainActivity : Activity() {
         val title = field("Nom de l'action", existing?.title ?: ("Action " + (scenario.actions.size + 1)))
         val find = field("Texte principal à rechercher", existing?.findText ?: "")
         val click = field("Texte à cliquer (vide = texte trouvé)", existing?.clickText ?: "")
+        val verify = field("Texte à vérifier après le clic (facultatif)", existing?.verifyText ?: "")
         val next = field("Action suivante (0 = automatique)", (existing?.nextActionNumber ?: 0).toString(), true)
-        listOf(title, find, click, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
+        listOf(title, find, click, verify, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
+        val verifyHint = TextView(this).apply {
+            text = "Après le clic, le bot attendra ce texte avant de valider la tâche. Laisse vide pour désactiver la vérification."
+            textSize = 11f; setTextColor(Color.GRAY)
+        }
+        panel.addView(verifyHint, matchWrap())
         val countQuota = CheckBox(this).apply {
             text = "Compter ce clic dans la quota"
             setTextColor(Color.DKGRAY)
@@ -295,6 +302,8 @@ class MainActivity : Activity() {
             click.visibility = if (openQuetta) View.GONE else View.VISIBLE
             countQuota.visibility = if (openQuetta) View.GONE else View.VISIBLE
             quotaHint.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            verify.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            verifyHint.visibility = if (openQuetta) View.GONE else View.VISIBLE
         }
         type.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateTypeFields()
@@ -317,7 +326,8 @@ class MainActivity : Activity() {
                     existing?.conditions ?: emptyList(),
                     next.text.toString().toIntOrNull() ?: 0,
                     actionType,
-                    countQuota.isChecked
+                    countQuota.isChecked,
+                    verify.text.toString().trim()
                 )
                 val updated = scenario.actions.toMutableList()
                 if (index >= 0) updated[index] = action else updated.add(action)
