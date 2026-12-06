@@ -16,7 +16,8 @@ data class BotAction(
     val conditions: List<BotCondition> = emptyList(),
     val nextActionNumber: Int = 0,
     val actionType: String = "TEXT",
-    val countsTowardQuota: Boolean = false
+    val countsTowardQuota: Boolean = false,
+    val verifyText: String = ""
 )
 
 data class BotScenario(
@@ -51,7 +52,8 @@ object ScenarioStore {
                     conditions,
                     item.optInt("nextActionNumber"),
                     item.optString("actionType", "TEXT"),
-                    item.optBoolean("countsTowardQuota", false)
+                    item.optBoolean("countsTowardQuota", false),
+                    item.optString("verifyText", "")
                 )
             }
             BotScenario(
@@ -81,6 +83,7 @@ object ScenarioStore {
             item.put("nextActionNumber", action.nextActionNumber)
             item.put("actionType", action.actionType)
             item.put("countsTowardQuota", action.countsTowardQuota)
+            item.put("verifyText", action.verifyText)
             val conditions = JSONArray()
             action.conditions.forEach { condition ->
                 conditions.put(JSONObject().put("whenText", condition.whenText)
