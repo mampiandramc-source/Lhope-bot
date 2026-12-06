@@ -248,7 +248,7 @@ class BotAccessibilityService : AccessibilityService() {
                         quotaCount++
                         updateQuotaDisplay()
                         if (quotaCount >= quotaTarget) {
-                            pauseBot("Quota atteinte • $quotaCount/$quotaTarget clics Zeze")
+                            pauseBot("Quota atteinte • $quotaCount/$quotaTarget clics")
                             return
                         }
                     }
@@ -494,7 +494,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun updateQuotaDisplay() {
-        quotaView?.text = "ZEZE : $quotaCount / $quotaTarget"
+        quotaView?.text = "CLICS : $quotaCount / $quotaTarget"
     }
 
     private fun removeOverlay() {
