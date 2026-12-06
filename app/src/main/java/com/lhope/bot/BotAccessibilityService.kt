@@ -49,6 +49,9 @@ class BotAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
     private var statusView: TextView? = null
+    private var quotaView: TextView? = null
+    private var quotaCount = 0
+    private var quotaTarget = 16
     private var receiverRegistered = false
 
     private val commandReceiver = object : BroadcastReceiver() {
@@ -136,6 +139,8 @@ class BotAccessibilityService : AccessibilityService() {
         scenario = ScenarioStore.load(this)
         if (scenario.actions.isEmpty()) { updateStatus("Ajoute une action dans l'application"); return }
         currentIndex = 0; running = true; paused = false; waitingForTrigger = false; missingSince = 0L
+        quotaCount = 0
+        quotaTarget = kotlin.random.Random.nextInt(16, 23)
         showOverlay()
         updateStatus("Bot actif • action 1/${scenario.actions.size}")
         handler.removeCallbacks(tick)
@@ -161,6 +166,8 @@ class BotAccessibilityService : AccessibilityService() {
         paused = false
         waitingForTrigger = false
         missingSince = 0L
+        quotaCount = 0
+        quotaTarget = kotlin.random.Random.nextInt(16, 23)
         showOverlay()
         updateStatus("Redémarrage • étape 1/${scenario.actions.size}")
         handler.removeCallbacks(tick)
@@ -235,6 +242,14 @@ class BotAccessibilityService : AccessibilityService() {
                     missingSince = 0L
                     val next = action.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
                     currentIndex = next
+                    if (action.countsTowardQuota) {
+                        quotaCount++
+                        updateQuotaDisplay()
+                        if (quotaCount >= quotaTarget) {
+                            pauseBot("Quota atteinte • $quotaCount/$quotaTarget clics Zeze")
+                            return
+                        }
+                    }
                     updateStatus("Cliqué • ${action.title}")
                     handler.postDelayed(this, scenario.delayMs)
                 } else handleNoMatch("Texte trouvé mais non cliquable : ${action.findText}")
@@ -365,6 +380,14 @@ class BotAccessibilityService : AccessibilityService() {
             setPadding(dp(4), dp(1), dp(4), dp(5))
         }
         panel.addView(statusView)
+        quotaView = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(255, 205, 115))
+            setPadding(dp(4), dp(1), dp(4), dp(5))
+        }
+        panel.addView(quotaView)
+        updateQuotaDisplay()
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         controls.addView(overlayButton("▶", { resumeBot() }, 16f), compactButtonParams())
         controls.addView(overlayButton("Ⅱ", { pauseBot("Pause manuelle") }, 16f), compactButtonParams())
@@ -468,10 +491,14 @@ class BotAccessibilityService : AccessibilityService() {
         statusView?.text = value
     }
 
+    private fun updateQuotaDisplay() {
+        quotaView?.text = "ZEZE : $quotaCount / $quotaTarget"
+    }
+
     private fun removeOverlay() {
         val view = overlay ?: return
         runCatching { windowManager?.removeView(view) }
-        overlay = null; statusView = null
+        overlay = null; statusView = null; quotaView = null
     }
 
     override fun onDestroy() {
