@@ -330,7 +330,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
         val whenText = field("SI ce texte apparaît", "")
         val clickText = field("ALORS cliquer sur (vide = texte trouvé)", "")
-        val next = field("Action suivante (0 = suivante)", "0", true)
+        val next = field("Action suivante (0 = suivante, -1 = relancer immédiatement)", "0", true)
         listOf(whenText, clickText, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
         AlertDialog.Builder(this).setTitle("Ajouter une condition alternative")
             .setView(panel).setNegativeButton("Annuler", null)
