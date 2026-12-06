@@ -101,6 +101,21 @@ class MainActivity : Activity() {
         }
         root.addView(trigger, matchWrap())
         trigger.addTextChangedListener(SimpleTextWatcher { scenario = scenario.copy(restartTrigger = it); save() })
+        space(10)
+        text("Délai avant le premier geste de la boucle (ms)", 12, Color.LTGRAY)
+        val loopDelay = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            setText(scenario.loopRestartDelayMs.toString())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(29, 37, 55))
+        }
+        root.addView(loopDelay, matchWrap())
+        loopDelay.addTextChangedListener(SimpleTextWatcher {
+            scenario = scenario.copy(loopRestartDelayMs = (it.toLongOrNull() ?: 3000L).coerceIn(0L, 120000L)); save()
+        })
+        text("Ce délai commence après la détection du mot déclencheur.", 11, Color.LTGRAY)
+
 
         space(10)
         text("Délai après chaque clic (ms)", 12, Color.LTGRAY)
@@ -198,7 +213,7 @@ class MainActivity : Activity() {
             textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         }
         card.addView(heading)
-        textInto(card, if (action.actionType == "BACK") "Type : RETOUR ANDROID" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
+        textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : OUVRIR QUETTA" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -246,9 +261,9 @@ class MainActivity : Activity() {
         }
         panel.addView(typeLabel)
         val type = Spinner(this)
-        val choices = listOf("Rechercher un texte", "Retour Android")
+        val choices = listOf("Rechercher un texte", "Ouvrir Quetta")
         type.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, choices)
-        type.setSelection(if (existing?.actionType == "BACK") 1 else 0)
+        type.setSelection(if (existing?.actionType == "QUETTA" || existing?.actionType == "BACK") 1 else 0)
         panel.addView(type, matchWrap())
 
         val title = field("Nom de l'action", existing?.title ?: ("Action " + (scenario.actions.size + 1)))
@@ -258,9 +273,9 @@ class MainActivity : Activity() {
         listOf(title, find, click, next).forEach { panel.addView(it, matchWrap()); spaceInto(panel, 8) }
 
         fun updateTypeFields() {
-            val back = type.selectedItemPosition == 1
-            find.visibility = if (back) View.GONE else View.VISIBLE
-            click.visibility = if (back) View.GONE else View.VISIBLE
+            val openQuetta = type.selectedItemPosition == 1
+            find.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            click.visibility = if (openQuetta) View.GONE else View.VISIBLE
         }
         type.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateTypeFields()
@@ -271,13 +286,13 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(if (existing == null) "Nouvelle action" else "Modifier l'action")
             .setView(panel).setNegativeButton("Annuler", null)
             .setPositiveButton("Enregistrer") { _, _ ->
-                val actionType = if (type.selectedItemPosition == 1) "BACK" else "TEXT"
+                val actionType = if (type.selectedItemPosition == 1) "QUETTA" else "TEXT"
                 if (actionType == "TEXT" && find.text.toString().isBlank()) {
                     toast("Indique le texte à rechercher.")
                     return@setPositiveButton
                 }
                 val action = BotAction(
-                    title.text.toString().ifBlank { if (actionType == "BACK") "Retour vers Quetta" else "Action" },
+                    title.text.toString().ifBlank { if (actionType == "QUETTA") "Ouvrir Quetta" else "Action" },
                     find.text.toString().trim(),
                     click.text.toString().trim(),
                     existing?.conditions ?: emptyList(),
