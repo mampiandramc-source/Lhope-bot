@@ -290,6 +290,29 @@ class BotAccessibilityService : AccessibilityService() {
                 return
             }
 
+            // Si le lien Instagram est absent et que Quetta indique que toutes les tâches sont prises,
+            // cliquer explicitement sur « Tâche suivante », puis reprendre le scénario depuis le début.
+            val capacityMessage = listOf(
+                "toutes les tâches sont prises",
+                "toutes les taches sont prises",
+                "toutes les places sont prises",
+                "toutes les places sont prises"
+            ).firstOrNull { findTextNode(root, it) != null }
+            if (capacityMessage != null) {
+                val nextTask = findTextNode(root, "tâche suivante")
+                    ?: findTextNode(root, "tache suivante")
+                if (nextTask != null && clickNode(nextTask)) {
+                    currentIndex = 0
+                    waitingForTrigger = false
+                    missingSince = 0L
+                    updateStatus("Aucune tâche disponible • « Tâche suivante » cliqué")
+                    handler.postDelayed(this, scenario.delayMs)
+                } else {
+                    handleNoMatch("Message de tâches prises détecté, mais « Tâche suivante » introuvable")
+                }
+                return
+            }
+
             val condition = action.conditions.firstOrNull { findTextNode(root, it.whenText) != null }
             if (condition != null) {
                 val match = findTextNode(root, condition.whenText)
