@@ -52,6 +52,7 @@ class BotAccessibilityService : AccessibilityService() {
     private var quotaView: TextView? = null
     private var quotaCount = 0
     private var quotaTarget = 16
+    private var loopCountdown: Runnable? = null
     private var pendingVerificationText = ""
     private var pendingVerificationDeadline = 0L
     private var pendingVerificationNextIndex = 0
@@ -143,6 +144,7 @@ class BotAccessibilityService : AccessibilityService() {
     private fun startBot() {
         scenario = ScenarioStore.load(this)
         if (scenario.actions.isEmpty()) { updateStatus("Ajoute une action dans l'application"); return }
+        stopLoopCountdown()
         currentIndex = 0; running = true; paused = false; waitingForTrigger = false; missingSince = 0L
         quotaCount = 0
         clearPendingVerification()
@@ -155,6 +157,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun pauseBot(reason: String) {
+        stopLoopCountdown()
         paused = true; running = false
         handler.removeCallbacks(tick)
         updateStatus("EN PAUSE • $reason")
@@ -163,6 +166,7 @@ class BotAccessibilityService : AccessibilityService() {
 
 
     private fun restartBot() {
+        stopLoopCountdown()
         scenario = ScenarioStore.load(this)
         if (scenario.actions.isEmpty()) {
             stopBot("Aucun scénario à redémarrer")
@@ -192,6 +196,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun stopBot(reason: String) {
+        stopLoopCountdown()
         running = false; paused = false; waitingForTrigger = false
         handler.removeCallbacks(tick)
         updateStatus(reason)
@@ -248,7 +253,7 @@ class BotAccessibilityService : AccessibilityService() {
                     missingSince = 0L
                     if (recordCompletedLoop()) return
                     val randomLoopDelay = kotlin.random.Random.nextLong(17_000L, 25_001L)
-                    updateStatus("Nouvelle boucle dans ${"%.1f".format(randomLoopDelay / 1000.0)} s")
+                    startLoopCountdown(randomLoopDelay)
                     handler.postDelayed(this, randomLoopDelay)
                 } else {
                     updateStatus("En attente du déclencheur : ${scenario.restartTrigger}")
@@ -331,6 +336,35 @@ class BotAccessibilityService : AccessibilityService() {
         pendingVerificationDeadline = 0L
         pendingVerificationNextIndex = 0
         pendingVerificationTitle = ""
+    }
+
+    private fun startLoopCountdown(delayMs: Long) {
+        stopLoopCountdown()
+        val deadline = System.currentTimeMillis() + delayMs
+        val countdown = object : Runnable {
+            override fun run() {
+                if (!running || paused) {
+                    loopCountdown = null
+                    return
+                }
+                val remainingMs = deadline - System.currentTimeMillis()
+                if (remainingMs <= 0L) {
+                    updateStatus("Reprise de la boucle…")
+                    loopCountdown = null
+                    return
+                }
+                val seconds = (remainingMs + 999L) / 1000L
+                updateStatus("Prochaine boucle : ${seconds}s")
+                handler.postDelayed(this, 250L)
+            }
+        }
+        loopCountdown = countdown
+        countdown.run()
+    }
+
+    private fun stopLoopCountdown() {
+        loopCountdown?.let { handler.removeCallbacks(it) }
+        loopCountdown = null
     }
 
     private fun recordCompletedLoop(): Boolean {
