@@ -223,10 +223,8 @@ class BotAccessibilityService : AccessibilityService() {
                 if (findTextNode(root, pendingVerificationText) != null) {
                     val verifiedText = pendingVerificationText
                     val verifiedTitle = pendingVerificationTitle
-                    val countThis = pendingVerificationCountsQuota
                     currentIndex = pendingVerificationNextIndex
                     clearPendingVerification()
-                    if (countThis && recordQuotaTask()) return
                     updateStatus("Tâche vérifiée • $verifiedTitle")
                     handler.postDelayed(this, scenario.delayMs)
                 } else if (System.currentTimeMillis() >= pendingVerificationDeadline) {
@@ -248,6 +246,7 @@ class BotAccessibilityService : AccessibilityService() {
                     waitingForTrigger = false
                     currentIndex = 0
                     missingSince = 0L
+                    if (recordCompletedLoop()) return
                     val randomLoopDelay = kotlin.random.Random.nextLong(17_000L, 25_001L)
                     updateStatus("Nouvelle boucle dans ${"%.1f".format(randomLoopDelay / 1000.0)} s")
                     handler.postDelayed(this, randomLoopDelay)
@@ -270,25 +269,15 @@ class BotAccessibilityService : AccessibilityService() {
                 if (clickNode(target)) {
                     missingSince = 0L
                     val next = action.nextActionNumber.takeIf { it > 0 }?.minus(1) ?: (currentIndex + 1)
-                    val quotaKeyword = scenario.quotaKeyword.trim()
-                    val quotaEvidence = listOf(
-                        action.title, action.findText, action.clickText,
-                        primary.text?.toString().orEmpty(), primary.contentDescription?.toString().orEmpty(),
-                        target.text?.toString().orEmpty(), target.contentDescription?.toString().orEmpty()
-                    ).joinToString(" ")
-                    val countsThisTask = action.countsTowardQuota ||
-                        (quotaKeyword.isNotBlank() && quotaEvidence.contains(quotaKeyword, ignoreCase = true))
                     if (action.verifyText.isNotBlank()) {
                         pendingVerificationText = action.verifyText.trim()
                         pendingVerificationDeadline = System.currentTimeMillis() + scenario.searchTimeoutMs
                         pendingVerificationNextIndex = next
-                        pendingVerificationCountsQuota = countsThisTask
                         pendingVerificationTitle = action.title
                         updateStatus("Clic effectué • vérification : ${action.verifyText}")
                         handler.postDelayed(this, 500L)
                     } else {
                         currentIndex = next
-                        if (countsThisTask && recordQuotaTask()) return
                         updateStatus("Cliqué • ${action.title}")
                         handler.postDelayed(this, scenario.delayMs)
                     }
@@ -341,15 +330,14 @@ class BotAccessibilityService : AccessibilityService() {
         pendingVerificationText = ""
         pendingVerificationDeadline = 0L
         pendingVerificationNextIndex = 0
-        pendingVerificationCountsQuota = false
         pendingVerificationTitle = ""
     }
 
-    private fun recordQuotaTask(): Boolean {
+    private fun recordCompletedLoop(): Boolean {
         quotaCount++
         updateQuotaDisplay()
         if (quotaCount >= quotaTarget) {
-            pauseBot("Quota atteinte • $quotaCount/$quotaTarget tâches")
+            pauseBot("Quota atteinte • $quotaCount/$quotaTarget boucles")
             return true
         }
         return false
@@ -559,7 +547,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun updateQuotaDisplay() {
-        quotaView?.text = "CLICS : $quotaCount / $quotaTarget"
+        quotaView?.text = "BOUCLES : $quotaCount / $quotaTarget"
     }
 
     private fun removeOverlay() {
