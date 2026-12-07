@@ -295,8 +295,10 @@ class BotAccessibilityService : AccessibilityService() {
             val capacityMessage = listOf(
                 "toutes les tâches sont prises",
                 "toutes les taches sont prises",
+                "toutes les tâche sont prises",
+                "toutes les tache sont prises",
                 "toutes les places sont prises",
-                "toutes les places sont prises"
+                "toutes les place sont prises"
             ).firstOrNull { findTextNode(root, it) != null }
             if (capacityMessage != null) {
                 val nextTask = findTextNode(root, "tâche suivante")
@@ -604,7 +606,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun updateQuotaDisplay() {
-        quotaView?.text = "$quotaCount followed"
+        quotaView?.text = "$quotaCount/$quotaTarget followed"
     }
 
     private fun removeOverlay() {
