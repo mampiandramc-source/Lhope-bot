@@ -337,7 +337,7 @@ class BotAccessibilityService : AccessibilityService() {
         quotaCount++
         updateQuotaDisplay()
         if (quotaCount >= quotaTarget) {
-            pauseBot("Quota atteinte • $quotaCount/$quotaTarget boucles")
+            pauseBot("Quota atteinte • $quotaCount followed")
             return true
         }
         return false
@@ -547,7 +547,7 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     private fun updateQuotaDisplay() {
-        quotaView?.text = "BOUCLES : $quotaCount / $quotaTarget"
+        quotaView?.text = "$quotaCount followed"
     }
 
     private fun removeOverlay() {
