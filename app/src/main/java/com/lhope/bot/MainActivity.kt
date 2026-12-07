@@ -18,6 +18,9 @@ import android.widget.*
 import android.text.InputType
 
 class MainActivity : Activity() {
+    private val REQUEST_EXPORT_SETTINGS = 4101
+    private val REQUEST_IMPORT_SETTINGS = 4102
+
     private lateinit var root: LinearLayout
     private var scenario = BotScenario()
     private var diagnosticDialog: AlertDialog? = null
@@ -77,6 +80,33 @@ class MainActivity : Activity() {
             setPadding(0, dp(9), 0, dp(14))
         }
         root.addView(status)
+
+        text("PARAMÈTRES", 16, Color.WHITE, true)
+        val settingsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val exportSettings = button("Exporter JSON", Color.rgb(44, 103, 133))
+        exportSettings.setOnClickListener {
+            save()
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "lhope-bot-settings.json")
+            }
+            startActivityForResult(intent, REQUEST_EXPORT_SETTINGS)
+        }
+        settingsRow.addView(exportSettings, weightParams())
+        val importSettings = button("Importer JSON", Color.rgb(73, 91, 132))
+        importSettings.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_IMPORT_SETTINGS)
+        }
+        settingsRow.addView(importSettings, weightParams())
+        root.addView(settingsRow, matchWrap())
+        text("Sauvegarde ou restaure le scénario complet : actions, conditions et délais.", 11, Color.LTGRAY)
+        space(10)
 
         text("SCÉNARIO", 16, Color.WHITE, true)
         space(8)
@@ -182,6 +212,33 @@ class MainActivity : Activity() {
             (resources.displayMetrics.heightPixels * 0.78f).toInt()
         )
         sendBotCommand(BotAccessibilityService.ACTION_SCAN)
+    }
+
+    @Deprecated("Legacy document picker callback for Android compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                REQUEST_EXPORT_SETTINGS -> {
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(ScenarioStore.exportRaw(this).toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Impossible d'ouvrir le fichier de destination.")
+                    toast("Paramètres exportés.")
+                }
+                REQUEST_IMPORT_SETTINGS -> {
+                    val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Impossible de lire le fichier.")
+                    ScenarioStore.importRaw(this, raw)
+                    scenario = ScenarioStore.load(this)
+                    refresh()
+                    toast("Paramètres importés.")
+                }
+            }
+        } catch (error: Exception) {
+            toast("Import/export impossible : ${error.message ?: "fichier invalide"}")
+        }
     }
 
     override fun onDestroy() {
