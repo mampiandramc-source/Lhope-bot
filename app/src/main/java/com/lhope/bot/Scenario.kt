@@ -67,6 +67,16 @@ object ScenarioStore {
         }.getOrDefault(BotScenario())
     }
 
+    fun exportRaw(context: android.content.Context): String {
+        return context.getSharedPreferences(PREFS, 0).getString(KEY, null) ?: JSONObject().put("actions", JSONArray()).toString()
+    }
+
+    fun importRaw(context: android.content.Context, raw: String) {
+        val parsed = JSONObject(raw)
+        require(parsed.has("actions") && parsed.optJSONArray("actions") != null) { "Format de paramètres invalide." }
+        context.getSharedPreferences(PREFS, 0).edit().putString(KEY, parsed.toString()).apply()
+    }
+
     fun save(context: android.content.Context, scenario: BotScenario) {
         val root = JSONObject()
         root.put("loopEnabled", scenario.loopEnabled)
