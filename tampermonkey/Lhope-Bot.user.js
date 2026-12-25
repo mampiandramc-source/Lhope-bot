@@ -318,6 +318,12 @@
         setStatus('Séquence terminée • attente de « ' + scenario.restartTrigger + ' »');
         const trigger = await waitForText(scenario.restartTrigger, 24 * 60 * 60 * 1000, token);
         if (!trigger || token !== engineToken) return;
+        loopCount++;
+        updatePanel();
+        if (loopCount >= loopTarget) {
+          pauseBot('Quota de cycles atteint');
+          return;
+        }
         currentIndex = 0;
         const min = clamp(scenario.loopDelayMinMs, 0, 300000);
         const max = clamp(scenario.loopDelayMaxMs, min, 300000);
