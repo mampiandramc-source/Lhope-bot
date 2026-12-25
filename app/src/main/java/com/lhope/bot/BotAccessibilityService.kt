@@ -208,13 +208,13 @@ class BotAccessibilityService : AccessibilityService() {
             if (!running || paused) return
             val pendingAction = scenario.actions.getOrNull(currentIndex)
             if (pendingAction?.actionType == "QUETTA" || pendingAction?.actionType == "BACK") {
-                if (openQuetta()) {
+                if (performGlobalAction(GLOBAL_ACTION_BACK)) {
                     missingSince = 0L
                     currentIndex++
-                    updateStatus("Quetta au premier plan • ${pendingAction.title}")
+                    updateStatus("Retour Android effectué • ${pendingAction.title}")
                     handler.postDelayed(this, scenario.delayMs)
                 } else {
-                    pauseBot("Quetta introuvable • vérifie son installation")
+                    pauseBot("Retour Android impossible sur cet écran")
                 }
                 return
             }
@@ -339,21 +339,6 @@ class BotAccessibilityService : AccessibilityService() {
 
             handleNoMatch("Introuvable : ${action.findText} (et aucune condition)")
         }
-    }
-
-    private fun openQuetta(): Boolean {
-        val packageNames = listOf("net.quetta.browser", "net.quetta.browser.official")
-        for (packageName in packageNames) {
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            return try {
-                startActivity(launchIntent)
-                true
-            } catch (_: Exception) {
-                false
-            }
-        }
-        return false
     }
 
     private fun clearPendingVerification() {
