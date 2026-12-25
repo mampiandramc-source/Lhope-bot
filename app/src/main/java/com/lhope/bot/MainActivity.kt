@@ -259,7 +259,7 @@ class MainActivity : Activity() {
             textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         }
         card.addView(heading)
-        textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : OUVRIR QUETTA" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
+        textInto(card, if (action.actionType == "QUETTA" || action.actionType == "BACK") "Type : RETOUR ANDROID" else "Chercher : ${action.findText}", 13, Color.rgb(205, 212, 228))
         if (action.verifyText.isNotBlank()) textInto(card, "Vérification après clic : ${action.verifyText}", 12, Color.rgb(120, 210, 190))
         textInto(card, "Cliquer : ${action.clickText.ifBlank { "(le texte trouvé)" }}", 12, Color.LTGRAY)
         textInto(card, "Conditions alternatives : ${action.conditions.size}", 12, Color.rgb(180, 155, 255))
@@ -308,7 +308,7 @@ class MainActivity : Activity() {
         }
         panel.addView(typeLabel)
         val type = Spinner(this)
-        val choices = listOf("Rechercher un texte", "Ouvrir Quetta")
+        val choices = listOf("Rechercher un texte", "Retour Android")
         type.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, choices)
         type.setSelection(if (existing?.actionType == "QUETTA" || existing?.actionType == "BACK") 1 else 0)
         panel.addView(type, matchWrap())
@@ -325,11 +325,11 @@ class MainActivity : Activity() {
         }
         panel.addView(verifyHint, matchWrap())
         fun updateTypeFields() {
-            val openQuetta = type.selectedItemPosition == 1
-            find.visibility = if (openQuetta) View.GONE else View.VISIBLE
-            click.visibility = if (openQuetta) View.GONE else View.VISIBLE
-            verify.visibility = if (openQuetta) View.GONE else View.VISIBLE
-            verifyHint.visibility = if (openQuetta) View.GONE else View.VISIBLE
+            val androidBack = type.selectedItemPosition == 1
+            find.visibility = if (androidBack) View.GONE else View.VISIBLE
+            click.visibility = if (androidBack) View.GONE else View.VISIBLE
+            verify.visibility = if (androidBack) View.GONE else View.VISIBLE
+            verifyHint.visibility = if (androidBack) View.GONE else View.VISIBLE
         }
         type.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) = updateTypeFields()
@@ -340,13 +340,13 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(if (existing == null) "Nouvelle action" else "Modifier l'action")
             .setView(panel).setNegativeButton("Annuler", null)
             .setPositiveButton("Enregistrer") { _, _ ->
-                val actionType = if (type.selectedItemPosition == 1) "QUETTA" else "TEXT"
+                val actionType = if (type.selectedItemPosition == 1) "BACK" else "TEXT"
                 if (actionType == "TEXT" && find.text.toString().isBlank()) {
                     toast("Indique le texte à rechercher.")
                     return@setPositiveButton
                 }
                 val action = BotAction(
-                    title.text.toString().ifBlank { if (actionType == "QUETTA") "Ouvrir Quetta" else "Action" },
+                    title.text.toString().ifBlank { if (actionType == "BACK") "Retour Android" else "Action" },
                     find.text.toString().trim(),
                     click.text.toString().trim(),
                     existing?.conditions ?: emptyList(),
